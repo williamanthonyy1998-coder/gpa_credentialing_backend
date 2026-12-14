@@ -144,7 +144,12 @@ app.use('/api/attendance', ...withTenant, attendanceRoutes);
 app.use('/api/notifications', ...withTenant, notificationsRoutes);
 app.use('/api/search', ...withTenant, searchRoutes);
 app.use('/api/tasks', ...withTenant, tasksExtraRoutes);
-app.use('/api/clients', ...withTenant, clientsRoutes);
+// Client-account discovery/administration is a platform-level operation.
+  // It must remain available to authorized GPA platform roles before a tenant
+  // is selected; requiring attachTenantContext here creates a circular
+  // dependency (the selector needs /clients before it can set X-Tenant-Id).
+  // Every route in clientsRoutes enforces ADMIN/CREDENTIALING_MANAGER access.
+  app.use('/api/clients', authenticate, requireCsrfForCookieAuth, clientsRoutes);
 app.use('/api/portal', ...withTenant, portalRoutes);
 app.use('/api/organizations/:organizationId', ...withTenant, organizationWorkspaceRoutes);
 app.use('/api/automation', ...withTenant, automationRoutes);
