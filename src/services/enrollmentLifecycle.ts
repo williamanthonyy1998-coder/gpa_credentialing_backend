@@ -264,9 +264,9 @@ async function writeHistory(input: {
   });
 }
 
-async function loadEnrollment(tenantId: string, enrollmentId: string) {
+async function loadEnrollment(tenantId: string | null, enrollmentId: string) {
   const row = await prisma.enrollmentApplication.findFirst({
-    where: { id: enrollmentId, tenantId },
+    where: { id: enrollmentId, ...(tenantId ? { tenantId } : {}) },
     include: {
       provider: { select: { id: true, firstName: true, lastName: true, npi: true } },
       organization: { select: { id: true, legalName: true, dba: true } },
@@ -868,12 +868,14 @@ export async function createEnrollmentFollowUp(input: {
   return task;
 }
 
-export async function getEnrollmentDashboardCounts(tenantId: string, baseWhere: any = {}) {
+export async function getEnrollmentDashboardCounts(tenantId: string | null, baseWhere: any = {}) {
   const now = new Date();
   const andBase = baseWhere?.AND ? baseWhere.AND : baseWhere && Object.keys(baseWhere).length ? [baseWhere] : [];
 
   const count = (extra: any) =>
-    prisma.enrollmentApplication.count({ where: { AND: [...andBase, { tenantId }, extra] } });
+    prisma.enrollmentApplication.count({
+      where: { AND: [...andBase, ...(tenantId ? [{ tenantId }] : []), extra] }
+    });
 
   const [
     total,

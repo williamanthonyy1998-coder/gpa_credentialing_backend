@@ -43,7 +43,7 @@ export function canEvaluateDeadlines(role: Role) {
 }
 
 export async function listCredentialingDeadlines(input: {
-  tenantId: string;
+  tenantId?: string | null;
   withinDays?: number;
   includeOverdue?: boolean;
 }): Promise<{ items: DeadlineItem[]; generatedAt: string }> {
@@ -54,7 +54,7 @@ export async function listCredentialingDeadlines(input: {
 
   const licenses = await prisma.license.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       archived: false,
       expiresAt: { not: null, lte: horizon }
     },
@@ -89,7 +89,7 @@ export async function listCredentialingDeadlines(input: {
 
   const malpractice = await prisma.providerMalpracticePolicy.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       expirationDate: { not: null, lte: horizon }
     },
     select: { id: true, providerId: true, insuranceCarrier: true, expirationDate: true, verificationStatus: true },
@@ -113,7 +113,7 @@ export async function listCredentialingDeadlines(input: {
 
   const boards = await prisma.providerBoardCertification.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       expirationDate: { not: null, lte: horizon }
     },
     select: { id: true, providerId: true, certifyingBoard: true, expirationDate: true, verificationStatus: true },
@@ -137,7 +137,7 @@ export async function listCredentialingDeadlines(input: {
 
   const revals = await prisma.enrollmentRevalidation.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       status: { in: ACTIVE_REVALIDATION },
       dueDate: { not: null, lte: horizon }
     },
@@ -170,7 +170,7 @@ export async function listCredentialingDeadlines(input: {
 
   const followUps = await prisma.task.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       source: ENROLLMENT_FOLLOWUP_SOURCE,
       status: { in: [TaskStatus.OPEN, TaskStatus.IN_PROGRESS] },
       dueAt: { not: null, lte: horizon }
@@ -213,7 +213,7 @@ export async function listCredentialingDeadlines(input: {
  * Does not send email/SMS.
  */
 export async function evaluateCredentialingDeadlines(input: {
-  tenantId: string;
+  tenantId: string | null;
   actorId: string;
   role: Role;
   windows?: number[];
@@ -241,7 +241,7 @@ export async function evaluateCredentialingDeadlines(input: {
     // Skip terminal enrollments for revalidation reminders
     if (item.enrollmentId) {
       const enr = await prisma.enrollmentApplication.findFirst({
-        where: { id: item.enrollmentId, tenantId: input.tenantId },
+        where: { id: item.enrollmentId, ...(input.tenantId ? { tenantId: input.tenantId } : {}) },
         select: { status: true }
       });
       if (enr && TERMINAL.includes(enr.status)) continue;
@@ -256,7 +256,7 @@ export async function evaluateCredentialingDeadlines(input: {
     const dueDay = startOfUtcDay(new Date(item.dueDate)).toISOString().slice(0, 10);
     const fingerprint = `deadline:${item.category}:${item.recordId}:${windowHit}:${dueDay}`;
     const existing = await prisma.task.findFirst({
-      where: { tenantId: input.tenantId, fingerprint, source: DEADLINE_SOURCE }
+      where: { ...(input.tenantId ? { tenantId: input.tenantId } : {}), fingerprint, source: DEADLINE_SOURCE }
     });
     const openish: TaskStatus[] = [TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED];
     if (existing && openish.includes(existing.status)) {
@@ -282,7 +282,7 @@ export async function evaluateCredentialingDeadlines(input: {
         priority,
         dueAt: new Date(item.dueDate),
         createdById: input.actorId,
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         providerId: item.providerId || null,
         enrollmentId: item.enrollmentId || null,
         source: DEADLINE_SOURCE,
@@ -303,7 +303,7 @@ export async function evaluateCredentialingDeadlines(input: {
 }
 
 export async function getCredentialRenewalWorklist(input: {
-  tenantId: string;
+  tenantId: string | null;
   page?: number;
   pageSize?: number;
 }) {
@@ -313,7 +313,7 @@ export async function getCredentialRenewalWorklist(input: {
   const in90 = new Date(now.getTime() + 90 * 86400000);
 
   const where = {
-    tenantId: input.tenantId,
+    ...(input.tenantId ? { tenantId: input.tenantId } : {}),
     archived: false,
     OR: [
       { expiresAt: { lte: in90 } },
@@ -360,31 +360,31 @@ export async function getCredentialRenewalWorklist(input: {
   };
 }
 
-export async function getDeadlineDashboardExtras(tenantId: string) {
+export async function getDeadlineDashboardExtras(tenantId: string | null) {
   const now = new Date();
   const in30 = new Date(now.getTime() + 30 * 86400000);
 
   const [licensesExpiring30, licensesExpired, licensesPendingVerify, renewalTasksOpen] = await Promise.all([
     prisma.license.count({
       where: {
-        tenantId,
+        ...(tenantId ? { tenantId } : {}),
         archived: false,
         expiresAt: { gte: startOfUtcDay(now), lte: in30 }
       }
     }),
     prisma.license.count({
-      where: { tenantId, archived: false, expiresAt: { lt: startOfUtcDay(now) } }
+      where: { ...(tenantId ? { tenantId } : {}), archived: false, expiresAt: { lt: startOfUtcDay(now) } }
     }),
     prisma.license.count({
       where: {
-        tenantId,
+        ...(tenantId ? { tenantId } : {}),
         archived: false,
         verificationStatus: { in: ['PENDING_REVIEW', 'NOT_SUBMITTED'] as any }
       }
     }),
     prisma.task.count({
       where: {
-        tenantId,
+        ...(tenantId ? { tenantId } : {}),
         source: { in: [DEADLINE_SOURCE, ENROLLMENT_FOLLOWUP_SOURCE] },
         status: { in: [TaskStatus.OPEN, TaskStatus.IN_PROGRESS] }
       }

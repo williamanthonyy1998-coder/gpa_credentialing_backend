@@ -128,19 +128,19 @@ export function sanitizeRevalidationForAudience(row: any, audience: 'gpa' | 'cli
   return out;
 }
 
-async function loadEnrollment(tenantId: string, enrollmentId: string) {
+async function loadEnrollment(tenantId: string | null, enrollmentId: string) {
   const enrollment = await prisma.enrollmentApplication.findFirst({
-    where: { id: enrollmentId, tenantId },
+    where: { id: enrollmentId, ...(tenantId ? { tenantId } : {}) },
     include: { payerPlan: { include: { payer: true } } }
   });
   if (!enrollment) deny('Enrollment not found', 404);
-  if (enrollment.providerId) await assertProviderInTenant(tenantId, enrollment.providerId);
+  if (tenantId && enrollment.providerId) await assertProviderInTenant(tenantId, enrollment.providerId);
   return enrollment;
 }
 
-async function loadRevalidation(tenantId: string, id: string) {
+async function loadRevalidation(tenantId: string | null, id: string) {
   const row = await prisma.enrollmentRevalidation.findFirst({
-    where: { id, tenantId },
+    where: { id, ...(tenantId ? { tenantId } : {}) },
     include: {
       enrollment: { select: { id: true, applicationNo: true, status: true, subject: true } },
       provider: { select: { id: true, firstName: true, lastName: true, npi: true } },
@@ -216,10 +216,10 @@ async function transition(input: {
   return updated;
 }
 
-export async function listEnrollmentRevalidations(tenantId: string, enrollmentId: string) {
+export async function listEnrollmentRevalidations(tenantId: string | null, enrollmentId: string) {
   await loadEnrollment(tenantId, enrollmentId);
   return prisma.enrollmentRevalidation.findMany({
-    where: { tenantId, enrollmentId },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
     orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
     include: {
       assignedTo: { select: { id: true, name: true, email: true } },
@@ -543,11 +543,12 @@ export async function cancelRevalidation(input: {
   });
 }
 
-export async function getRevalidationDashboardCounts(tenantId: string, enrollmentOrgIds?: string[] | null) {
+export async function getRevalidationDashboardCounts(tenantId: string | null, enrollmentOrgIds?: string[] | null) {
+  const scope = tenantId ? { tenantId } : {};
   const now = new Date();
   const in30 = new Date(now.getTime() + 30 * 86400000);
   const orgScope = revalidationEnrollmentOrgWhere(enrollmentOrgIds);
-  const base = { tenantId, status: { notIn: TERMINAL_REVALIDATION }, ...orgScope };
+  const base = { ...scope, status: { notIn: TERMINAL_REVALIDATION }, ...orgScope };
 
   const [
     upcomingTotal,
@@ -562,11 +563,11 @@ export async function getRevalidationDashboardCounts(tenantId: string, enrollmen
   ] = await Promise.all([
     prisma.enrollmentRevalidation.count({ where: { ...base } }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: { in: ACTIVE_REVALIDATION }, dueDate: { gte: now, lte: in30 } }
+      where: { ...scope, ...orgScope, status: { in: ACTIVE_REVALIDATION }, dueDate: { gte: now, lte: in30 } }
     }),
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgScope,
         OR: [
           { status: EnrollmentRevalidationStatus.OVERDUE },
@@ -575,14 +576,14 @@ export async function getRevalidationDashboardCounts(tenantId: string, enrollmen
       }
     }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: { in: [EnrollmentRevalidationStatus.PREPARING, EnrollmentRevalidationStatus.READY_FOR_INTERNAL_REVIEW] } }
+      where: { ...scope, ...orgScope, status: { in: [EnrollmentRevalidationStatus.PREPARING, EnrollmentRevalidationStatus.READY_FOR_INTERNAL_REVIEW] } }
     }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: EnrollmentRevalidationStatus.READY_FOR_INTERNAL_REVIEW }
+      where: { ...scope, ...orgScope, status: EnrollmentRevalidationStatus.READY_FOR_INTERNAL_REVIEW }
     }),
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgScope,
         status: {
           in: [
@@ -594,13 +595,13 @@ export async function getRevalidationDashboardCounts(tenantId: string, enrollmen
       }
     }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: EnrollmentRevalidationStatus.ADDITIONAL_INFORMATION_REQUIRED }
+      where: { ...scope, ...orgScope, status: EnrollmentRevalidationStatus.ADDITIONAL_INFORMATION_REQUIRED }
     }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: EnrollmentRevalidationStatus.COMPLETED }
+      where: { ...scope, ...orgScope, status: EnrollmentRevalidationStatus.COMPLETED }
     }),
     prisma.enrollmentRevalidation.count({
-      where: { tenantId, ...orgScope, status: EnrollmentRevalidationStatus.DENIED }
+      where: { ...scope, ...orgScope, status: EnrollmentRevalidationStatus.DENIED }
     })
   ]);
 

@@ -18,7 +18,7 @@ import {
   andWhere,
   assertRelatedRecordsSameTenant,
   listWhereForResource,
-  requireTenantContext
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 import { assertEnrollmentAccess, assertEnrollmentAccessFromReq } from '../services/enrollmentAccess';
 import { notifyUser } from '../services/notifications';
@@ -84,10 +84,11 @@ function enrich(row: any, role: Role, usersByEmail?: Map<string, AssigneeUser>, 
   };
 }
 
-/** orgIds=null means unrestricted tenant staff; empty array means deny-all (restricted with no memberships). */
-function buildWhere(query: any, userEmail: string, tenantId: string, orgIds: string[] | null) {
+/** orgIds=null means unrestricted tenant staff; empty array means deny-all (restricted with no memberships).
+ *  tenantId=null is authorized platform ADMIN global scope only. */
+function buildWhere(query: any, userEmail: string, tenantId: string | null, orgIds: string[] | null) {
   const where: any = {};
-  const tenantScope = listWhereForResource('enrollments', tenantId);
+  const tenantScope = tenantId ? listWhereForResource('enrollments', tenantId) : null;
   const and: any[] = tenantScope ? [tenantScope] : [];
   const q = String(query.q || '').trim();
   if (q) {
@@ -151,7 +152,7 @@ router.use(enrollmentActivityRoutes);
 
 router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await ensureOverdueFollowUpNotifications(req.user!.email, req.user!.id).catch(() => {});
     const tenantId = req.tenantContext!.tenantId;
     const orgIds = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
@@ -182,7 +183,7 @@ router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunctio
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
     const orgIds = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
     const where = buildWhere(req.query, req.user!.email, tenantId, orgIds);
@@ -211,7 +212,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
     if (([Role.READ_ONLY, Role.AUDITOR] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Your role cannot create enrollments' });
@@ -253,36 +254,50 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       payerId: parsed.payerId
     });
 
-    await assertRelatedRecordsSameTenant(tenantId, {
-      organizationId: links.organizationId,
-      practiceId: links.practiceId,
-      facilityId: links.facilityId,
-      providerId: links.providerId
-    });
+    // Global ADMIN scope may omit X-Tenant-Id; inherit ownership from the linked organization when present.
+    let effectiveTenantId = tenantId;
+    if (!effectiveTenantId && links.organizationId) {
+      const org = await prisma.organization.findUnique({
+        where: { id: links.organizationId },
+        select: { tenantId: true }
+      });
+      effectiveTenantId = org?.tenantId || null;
+    }
 
-    await validateEnrollmentRelationships({
-      tenantId,
-      providerId: links.providerId,
-      organizationId: links.organizationId,
-      practiceId: links.practiceId,
-      facilityId: links.facilityId,
-      billingEntityId: parsed.billingEntityId,
-      payerPlanId: links.payerPlanId,
-      payerId: parsed.payerId
-    });
+    if (effectiveTenantId) {
+      await assertRelatedRecordsSameTenant(effectiveTenantId, {
+        organizationId: links.organizationId,
+        practiceId: links.practiceId,
+        facilityId: links.facilityId,
+        providerId: links.providerId
+      });
 
-    await assertNoDuplicateActiveEnrollment({
-      tenantId,
-      providerId: links.providerId,
-      payerPlanId: links.payerPlanId,
-      facilityId: links.facilityId
-    });
+      await validateEnrollmentRelationships({
+        tenantId: effectiveTenantId,
+        providerId: links.providerId,
+        organizationId: links.organizationId,
+        practiceId: links.practiceId,
+        facilityId: links.facilityId,
+        billingEntityId: parsed.billingEntityId,
+        payerPlanId: links.payerPlanId,
+        payerId: parsed.payerId
+      });
+
+      await assertNoDuplicateActiveEnrollment({
+        tenantId: effectiveTenantId,
+        providerId: links.providerId,
+        payerPlanId: links.payerPlanId,
+        facilityId: links.facilityId
+      });
+    } else if (links.organizationId) {
+      await assertOrganizationAccess(req.user!.id, req.user!.role, links.organizationId, req.tenantContext);
+    }
 
     const row = await prisma.$transaction(async (tx) => {
       const applicationNo = await generateApplicationNo(tx);
       const created = await tx.enrollmentApplication.create({
         data: {
-          tenantId,
+          tenantId: effectiveTenantId,
           applicationNo,
           subject: parsed.subject || null,
           providerId: links.providerId,
@@ -352,8 +367,7 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
-    const tenantId = req.tenantContext!.tenantId;
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     if (([Role.READ_ONLY, Role.AUDITOR] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Your role cannot modify enrollments' });
@@ -411,6 +425,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
     const before = await prisma.enrollmentApplication.findUnique({ where: { id: req.params.id } });
     if (!before) return res.status(404).json({ error: 'Enrollment not found' });
+    const tenantId = req.tenantContext!.tenantId || before.tenantId || null;
     const restriction = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
 
     const relationshipTouched = ['providerId', 'facilityId', 'practiceId', 'payerPlanId', 'payerId']
@@ -439,12 +454,14 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       data.providerId = links.providerId;
       data.payerPlanId = links.payerPlanId;
       delete data.payerId;
-      await assertRelatedRecordsSameTenant(tenantId, {
-        organizationId: links.organizationId,
-        practiceId: links.practiceId,
-        facilityId: links.facilityId,
-        providerId: links.providerId
-      });
+      if (tenantId) {
+        await assertRelatedRecordsSameTenant(tenantId, {
+          organizationId: links.organizationId,
+          practiceId: links.practiceId,
+          facilityId: links.facilityId,
+          providerId: links.providerId
+        });
+      }
       // RT-06 / SEC-03: new organization must be in the actor's authorized set.
       if (links.organizationId) {
         await assertOrganizationAccess(
@@ -467,7 +484,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     const assigneeChanging = Object.prototype.hasOwnProperty.call(data, 'assignedTo')
       && data.assignedTo !== before.assignedTo;
 
-    if (data.billingEntityId) {
+    if (data.billingEntityId && tenantId) {
       await validateEnrollmentRelationships({
         tenantId,
         providerId: before.providerId,
@@ -534,9 +551,9 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
 router.post('/bulk-assign', allowRoles(Role.ADMIN, Role.CREDENTIALING_MANAGER, Role.ENROLLMENT_SPECIALIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
-    const tenantScope = listWhereForResource('enrollments', tenantId);
+    const tenantScope = tenantId ? listWhereForResource('enrollments', tenantId) : null;
     const input = z.object({
       ids: z.array(z.string().min(1)).min(1).max(100),
       assignedTo: z.string().min(1)
@@ -545,7 +562,7 @@ router.post('/bulk-assign', allowRoles(Role.ADMIN, Role.CREDENTIALING_MANAGER, R
       await assertEnrollmentAccess(req.user!.id, req.user!.role, id, req.tenantContext);
     }
     const result = await prisma.enrollmentApplication.updateMany({
-      where: andWhere({ id: { in: input.ids } }, tenantScope)!,
+      where: andWhere({ id: { in: input.ids } }, tenantScope || undefined) as any,
       data: { assignedTo: input.assignedTo }
     });
     const assignee = await prisma.user.findFirst({ where: { email: { equals: input.assignedTo, mode: 'insensitive' } } });

@@ -6,7 +6,8 @@ import {
   TenantAuthContext,
   assertRecordInTenant,
   denyNotFound,
-  requireTenantContext
+  isGlobalAdminAccess,
+  requireTenantContextOrPlatformScope
 } from './tenantAccess';
 
 export const ENROLLMENT_ACTIVITY_TYPES = [
@@ -52,7 +53,6 @@ export const activityInclude = {
           originalName: true,
           mimeType: true,
           sizeBytes: true,
-          storageKey: true,
           createdAt: true
         }
       }
@@ -66,7 +66,7 @@ export async function loadEnrollmentForAccess(
   role: Role,
   tenantCtx?: TenantAuthContext | null
 ) {
-  requireTenantContext(tenantCtx);
+  requireTenantContextOrPlatformScope(tenantCtx);
   await assertRecordInTenant(tenantCtx!, 'enrollments', enrollmentId);
   const row = await prisma.enrollmentApplication.findUnique({
     where: { id: enrollmentId },
@@ -82,6 +82,13 @@ export async function loadEnrollmentForAccess(
     }
   });
   if (!row) denyNotFound();
+
+  // Platform ADMIN global scope: enrollment existence + assertRecordInTenant is sufficient.
+  // Do not load every Organization row just to authorize a single enrollment.
+  if (isGlobalAdminAccess(tenantCtx)) {
+    return row;
+  }
+
   // RT-06: empty allow-list is deny-all for clients; unrestricted staff have full tenant org set.
   const orgIds = await getAuthorizedOrganizationIds(userId, role, tenantCtx);
   const orgId = row.organizationId

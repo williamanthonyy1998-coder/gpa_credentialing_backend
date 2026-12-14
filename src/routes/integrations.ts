@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   configureIntegrationCredentials,
   createTenantIntegration,
@@ -31,7 +31,7 @@ function audienceFor(req: AuthRequest) {
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const items = await listIntegrations({
       tenantId: req.tenantContext!.tenantId!,
       role: req.user!.role,
@@ -46,7 +46,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Clients and external providers cannot configure integrations' });
     }
@@ -79,7 +79,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
 router.get('/operations/:operationId', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await getOperation({
       tenantId: req.tenantContext!.tenantId!,
       operationId: req.params.operationId,
@@ -94,7 +94,7 @@ router.get('/operations/:operationId', async (req: AuthRequest, res: Response, n
 
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await getIntegration({
       tenantId: req.tenantContext!.tenantId!,
       integrationId: req.params.id,
@@ -110,7 +110,7 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       displayName: z.string().min(2).max(200).optional(),
       status: z.nativeEnum(ExternalIntegrationStatus).optional(),
@@ -139,7 +139,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
 router.post('/:id/credentials', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       envVarName: z.string().max(120).optional().nullable(),
       awsSecretId: z.string().max(500).optional().nullable(),
@@ -168,7 +168,7 @@ router.post('/:id/credentials', async (req: AuthRequest, res: Response, next: Ne
 
 router.post('/:id/test-connection', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const result = await testIntegrationConnection({
       tenantId: req.tenantContext!.tenantId!,
       integrationId: req.params.id,
@@ -189,7 +189,7 @@ router.post('/:id/test-connection', async (req: AuthRequest, res: Response, next
 
 router.get('/:id/operations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const items = await listOperations({
       tenantId: req.tenantContext!.tenantId!,
       integrationId: req.params.id,
@@ -204,7 +204,7 @@ router.get('/:id/operations', async (req: AuthRequest, res: Response, next: Next
 
 router.post('/:id/operations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       operationType: z.string().min(2).max(120),
       providerId: z.string().optional().nullable(),

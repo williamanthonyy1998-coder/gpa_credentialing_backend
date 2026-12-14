@@ -9,7 +9,7 @@ import { convertIntake, missingIntakeFields } from '../services/intakeConvert';
 import { notifyUser } from '../services/notifications';
 import {
   assertOrganizationInTenant,
-  requireTenantContext
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 import { getOrgRestrictionIds } from '../services/orgAccess';
 import { assertIntakeAccessFromReq } from '../services/enrollmentAccess';
@@ -41,7 +41,8 @@ const inviteLimiter = rateLimit({
 
 const router = Router();
 
-function intakeTenantWhere(tenantId: string) {
+function intakeTenantWhere(tenantId: string | null | undefined) {
+  if (!tenantId) return null;
   return { OR: [{ tenantId }, { organization: { is: { tenantId } } }] };
 }
 
@@ -93,12 +94,14 @@ function refNo() {
 
 router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const orgIds = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
     const orgScope = intakeOrgScope(orgIds);
-    const andBase: any[] = [intakeTenantWhere(req.tenantContext!.tenantId)];
+    const tenantWhere = intakeTenantWhere(req.tenantContext!.tenantId);
+    const andBase: any[] = [];
+    if (tenantWhere) andBase.push(tenantWhere);
     if (orgScope) andBase.push(orgScope);
-    const tenantScope = { AND: andBase };
+    const tenantScope: any = andBase.length ? { AND: andBase } : {};
     const [total, draft, sent, submitted, underReview, converted, pending] = await Promise.all([
       prisma.intakeRequest.count({ where: tenantScope }),
       prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'DRAFT' }] } }),
@@ -114,14 +117,16 @@ router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunctio
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const orgIds = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
     const orgScope = intakeOrgScope(orgIds);
     const q = String(req.query.q || '').trim();
     const status = String(req.query.status || '').trim();
     const page = Math.max(1, Number(req.query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
-    const and: any[] = [intakeTenantWhere(req.tenantContext!.tenantId)];
+    const tenantWhere = intakeTenantWhere(req.tenantContext!.tenantId);
+    const and: any[] = [];
+    if (tenantWhere) and.push(tenantWhere);
     if (orgScope) and.push(orgScope);
     if (status) and.push({ status });
     if (q) {
@@ -133,7 +138,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         ]
       });
     }
-    const where = { AND: and };
+    const where: any = and.length ? { AND: and } : {};
     const [total, data] = await Promise.all([
       prisma.intakeRequest.count({ where }),
       prisma.intakeRequest.findMany({
@@ -150,12 +155,13 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.post('/provider-invitations/:invitationId/resend', inviteLimiter, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canReviewIntake(req.user!.role) && req.user!.role !== Role.CLIENT_USER) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     const result = await resendProviderIntakeInvitation(req.params.invitationId, req.user!.id);
-    if (result.invitation.tenantId !== req.tenantContext!.tenantId) {
+    const tenantId = req.tenantContext!.tenantId;
+    if (tenantId && result.invitation.tenantId !== tenantId) {
       return res.status(404).json({ error: 'Invitation not found' });
     }
     await audit(req, 'PROVIDER_INVITATION_RESEND', 'providerIntakeInvitations', result.invitation.id, undefined, {
@@ -171,12 +177,13 @@ router.post('/provider-invitations/:invitationId/resend', inviteLimiter, async (
 
 router.post('/provider-invitations/:invitationId/revoke', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canReviewIntake(req.user!.role) && req.user!.role !== Role.CLIENT_USER) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     const row = await revokeProviderIntakeInvitation(req.params.invitationId, req.user!.id);
-    if (row.tenantId !== req.tenantContext!.tenantId) {
+    const tenantId = req.tenantContext!.tenantId;
+    if (tenantId && row.tenantId !== tenantId) {
       return res.status(404).json({ error: 'Invitation not found' });
     }
     await audit(req, 'PROVIDER_INVITATION_REVOKE', 'providerIntakeInvitations', row.id, undefined, {
@@ -192,7 +199,7 @@ router.post('/provider-invitations/:invitationId/revoke', async (req: AuthReques
 
 router.post('/documents/:documentId/release', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const { canManualRelease, MANUAL_RELEASE_REASON_MIN } = await import('../services/documentSecurity');
     if (!canManualRelease(req.user!.role)) {
       return res.status(403).json({
@@ -243,7 +250,7 @@ router.post('/documents/:documentId/release', async (req: AuthRequest, res: Resp
 
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     const row = await prisma.intakeRequest.findUnique({ where: { id: req.params.id }, include });
     if (!row) return res.status(404).json({ error: 'Intake request not found' });
@@ -253,8 +260,8 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
-    const tenantId = req.tenantContext!.tenantId;
+    requireTenantContextOrPlatformScope(req.tenantContext);
+    let tenantId = req.tenantContext!.tenantId;
     if (([Role.READ_ONLY, Role.AUDITOR] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Your role cannot create intake requests' });
     }
@@ -269,7 +276,18 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       notes: z.string().optional().nullable()
     }).parse(req.body);
     const kind = input.kind || IntakeKind.PROVIDER;
-    if (input.organizationId) await assertOrganizationInTenant(tenantId, input.organizationId);
+    if (input.organizationId) {
+      if (tenantId) {
+        await assertOrganizationInTenant(tenantId, input.organizationId);
+      } else {
+        const org = await prisma.organization.findUnique({
+          where: { id: input.organizationId },
+          select: { id: true, tenantId: true }
+        });
+        if (!org) return res.status(404).json({ error: 'Organization not found' });
+        tenantId = org.tenantId;
+      }
+    }
     const missing = missingIntakeFields(kind, input.payload);
     const row = await prisma.intakeRequest.create({
       data: {
@@ -299,7 +317,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
     await assertIntakeAccessFromReq(req);
     if (([Role.READ_ONLY, Role.AUDITOR] as Role[]).includes(req.user!.role)) {
@@ -321,7 +339,14 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     if (before.status === 'CONVERTED' || before.status === 'CANCELLED' || before.status === 'EXPIRED') {
       return res.status(400).json({ error: 'This intake cannot be edited' });
     }
-    if (input.organizationId) await assertOrganizationInTenant(tenantId, input.organizationId);
+    if (input.organizationId && tenantId) await assertOrganizationInTenant(tenantId, input.organizationId);
+    if (input.organizationId && !tenantId) {
+      const org = await prisma.organization.findUnique({
+        where: { id: input.organizationId },
+        select: { id: true }
+      });
+      if (!org) return res.status(404).json({ error: 'Organization not found' });
+    }
     const payload = input.payload !== undefined ? input.payload : before.payload;
     const kind = input.kind || before.kind;
     const missing = missingIntakeFields(kind, payload);
@@ -340,7 +365,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
 async function transition(req: AuthRequest, res: Response, next: NextFunction, action: string, status: IntakeStatus, extra: any = {}) {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (([Role.READ_ONLY, Role.AUDITOR, Role.EXTERNAL_PROVIDER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Your role cannot perform this action' });
@@ -382,7 +407,7 @@ router.post('/:id/review', (req, res, next) => transition(req, res, next, 'REVIE
 
 router.post('/:id/convert', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (([Role.READ_ONLY, Role.AUDITOR, Role.CLIENT_USER, Role.EXTERNAL_PROVIDER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Your role cannot convert intake requests' });
@@ -401,7 +426,7 @@ router.post('/:id/convert', async (req: AuthRequest, res: Response, next: NextFu
 
 router.post('/:id/invite-provider', inviteLimiter, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (!canReviewIntake(req.user!.role) && req.user!.role !== Role.CLIENT_USER) {
       return res.status(403).json({ error: 'Insufficient permissions' });
@@ -417,8 +442,19 @@ router.post('/:id/invite-provider', inviteLimiter, async (req: AuthRequest, res:
       knownProviderId: z.string().optional().nullable(),
       send: z.boolean().optional()
     }).parse(req.body);
+    let inviteTenantId = req.tenantContext!.tenantId;
+    if (!inviteTenantId) {
+      const intake = await prisma.intakeRequest.findUnique({
+        where: { id: req.params.id },
+        select: { tenantId: true }
+      });
+      inviteTenantId = intake?.tenantId ?? null;
+    }
+    if (!inviteTenantId) {
+      return res.status(400).json({ error: 'This intake is not linked to a client account, so an invitation cannot be sent.' });
+    }
     const result = await createProviderIntakeInvitation({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: inviteTenantId,
       intakeRequestId: req.params.id,
       email: body.email,
       knownProviderId: body.knownProviderId,
@@ -439,15 +475,15 @@ router.post('/:id/invite-provider', inviteLimiter, async (req: AuthRequest, res:
 
 router.get('/:id/provider-invitations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
-    res.json(await listProviderInvitations(req.tenantContext!.tenantId!, req.params.id));
+    res.json(await listProviderInvitations(req.tenantContext!.tenantId, req.params.id));
   } catch (e) { next(e); }
 });
 
 router.post('/:id/request-changes', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (!canReviewIntake(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     const body = z.object({
@@ -467,7 +503,7 @@ router.post('/:id/request-changes', async (req: AuthRequest, res: Response, next
 
 router.post('/:id/approve', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (!canApproveIntake(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     const body = z.object({
@@ -485,7 +521,7 @@ router.post('/:id/approve', async (req: AuthRequest, res: Response, next: NextFu
 
 router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (!canApproveIntake(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     const body = z.object({
@@ -503,7 +539,7 @@ router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFun
 
 router.post('/:id/resolve-identity', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     if (!canApproveIntake(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     const body = z.object({
@@ -522,7 +558,7 @@ router.post('/:id/resolve-identity', async (req: AuthRequest, res: Response, nex
 /** Strip GPA internal notes for client users viewing intake detail. */
 router.get('/:id/safe', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertIntakeAccessFromReq(req);
     const row = await prisma.intakeRequest.findUnique({
       where: { id: req.params.id },

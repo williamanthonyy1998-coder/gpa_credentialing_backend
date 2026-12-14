@@ -3,7 +3,7 @@ import { ProfessionalHistorySection, Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   archiveHistoryRecord,
   assertProviderOwnsConvertedProvider,
@@ -89,8 +89,8 @@ async function resolveTenantProvider(req: AuthRequest) {
     const intake = await assertProviderOwnsConvertedProvider(req.user!.id, providerId, null);
     return { tenantId: intake.tenantId, providerId };
   }
-  requireTenantContext(req.tenantContext);
-  return { tenantId: req.tenantContext!.tenantId!, providerId };
+  requireTenantContextOrPlatformScope(req.tenantContext);
+  return { tenantId: req.tenantContext!.tenantId, providerId };
 }
 
 router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunction) => {

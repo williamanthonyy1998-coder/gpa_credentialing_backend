@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   grantProviderAuthorization,
   listProviderAuthorizations,
@@ -14,7 +14,7 @@ const router = Router({ mergeParams: true });
 
 router.get('/integration-authorizations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const items = await listProviderAuthorizations({
       tenantId: req.tenantContext!.tenantId!,
       providerId: req.params.providerId,
@@ -29,7 +29,7 @@ router.get('/integration-authorizations', async (req: AuthRequest, res: Response
 
 router.post('/integration-authorizations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Only GPA staff may record provider integration authorizations' });
     }
@@ -63,7 +63,7 @@ router.post('/integration-authorizations', async (req: AuthRequest, res: Respons
 
 router.post('/integration-authorizations/:authorizationId/revoke', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       reason: z.string().max(2000).optional().nullable()
     }).parse(req.body || {});

@@ -29,14 +29,14 @@ import {
   IRS_ALLOWED_MIME,
   OTHER_DOCUMENTS_ALLOWED_MIME
 } from '../services/fileMagic';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { assertResourceRecordAccess } from '../services/orgAccess';
 
 const router = Router();
 const upload = createMemoryUpload(GENERAL_ALLOWED_MIME);
 
 async function assertDocAccess(req: AuthRequest, documentId: string) {
-  requireTenantContext(req.tenantContext);
+  requireTenantContextOrPlatformScope(req.tenantContext);
   await assertResourceRecordAccess(
     req.user!.id,
     req.user!.role,

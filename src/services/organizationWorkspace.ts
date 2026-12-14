@@ -8,7 +8,13 @@ import {
   Role
 } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { TenantAuthContext, requireTenantContext, denyNotFound } from './tenantAccess';
+import {
+  TenantAuthContext,
+  denyNotFound,
+  hasGlobalPlatformScope,
+  requireTenantContext,
+  requireTenantContextOrPlatformScope
+} from './tenantAccess';
 import { assertOrganizationAccess } from './orgAccess';
 
 const MANAGE_ROLES: Role[] = [Role.ADMIN, Role.CREDENTIALING_MANAGER];
@@ -26,6 +32,14 @@ export function assertCanManageOrganizationWorkspace(role: Role | string) {
 }
 
 async function assertOrgInTenant(organizationId: string, tenantCtx: TenantAuthContext) {
+  if (hasGlobalPlatformScope(tenantCtx) && !tenantCtx.tenantId) {
+    const org = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true }
+    });
+    if (!org) denyNotFound();
+    return;
+  }
   requireTenantContext(tenantCtx);
   const org = await prisma.organization.findFirst({
     where: { id: organizationId, tenantId: tenantCtx.tenantId },
@@ -40,7 +54,7 @@ export async function assertOrgWorkspaceAccess(
   organizationId: string,
   tenantCtx: TenantAuthContext | null | undefined
 ) {
-  requireTenantContext(tenantCtx || null);
+  requireTenantContextOrPlatformScope(tenantCtx || null);
   await assertOrgInTenant(organizationId, tenantCtx!);
   await assertOrganizationAccess(userId, role, organizationId, tenantCtx);
 }
@@ -460,7 +474,7 @@ export async function getOrganizationWorkspaceSummary(organizationId: string) {
 
 /** Candidate employees for assignment — GPA/staff users only; never CLIENT_USER grant escalation. */
 export async function listAssignableEmployees(tenantCtx: TenantAuthContext) {
-  requireTenantContext(tenantCtx);
+  requireTenantContextOrPlatformScope(tenantCtx);
   // Global employee directory remains platform-scoped; filter to staff roles.
   return prisma.user.findMany({
     where: {

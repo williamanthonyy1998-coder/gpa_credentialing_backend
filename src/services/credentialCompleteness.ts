@@ -9,14 +9,14 @@ import { DocumentSecurityStatus } from '@prisma/client';
  * Distinguishes information complete vs evidence available vs verified vs expired.
  * Does NOT invent payer-specific requirements or claim "fully credentialed".
  */
-export async function getProviderCredentialCompleteness(tenantId: string, providerId: string) {
+export async function getProviderCredentialCompleteness(tenantId: string | null, providerId: string) {
   await assertProviderInTenant(tenantId, providerId);
 
   const licenses = await listProviderLicenses(tenantId, providerId, 'gpa');
   const docs = await prisma.document.findMany({
     where: {
       providerId,
-      tenantId,
+      ...(tenantId ? { tenantId } : {}),
       securityStatus: { not: DocumentSecurityStatus.DELETED }
     },
     select: {

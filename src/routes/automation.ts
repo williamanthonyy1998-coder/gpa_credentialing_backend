@@ -23,6 +23,7 @@ import {
 import { getCredentialExpirationCalendar } from '../services/credentialExpirationCalendar';
 import { getAutomationOpsVisibility } from '../services/automationOps';
 import { getOrgRestrictionIds } from '../services/orgAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { ENROLLMENT_FOLLOWUP_SOURCE } from '../services/enrollmentLifecycle';
 import { TaskStatus } from '@prisma/client';
 
@@ -32,20 +33,19 @@ function deny(res: Response, status: number, error: string) {
   return res.status(status).json({ error });
 }
 
-function requireTenant(req: AuthRequest) {
-  const tenantId = req.tenantContext?.tenantId;
-  if (!tenantId) {
-    const err: any = new Error('Tenant context required');
-    err.status = 400;
-    throw err;
-  }
-  return tenantId;
+function automationTenant(req: AuthRequest): string | null {
+  requireTenantContextOrPlatformScope(req.tenantContext);
+  return req.tenantContext!.tenantId;
+}
+
+function tenantScope(tenantId: string | null): { tenantId: string } | Record<string, never> {
+  return tenantId ? { tenantId } : {};
 }
 
 router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canReadAutomation(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const organizationId = typeof req.query.organizationId === 'string' ? req.query.organizationId : undefined;
     const data = await getAutomationDashboard(tenantId, {
       userId: req.user!.id,
@@ -58,7 +58,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunct
 router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canReadAutomation(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const queue = String(req.params.queue || '');
     const organizationId = typeof req.query.organizationId === 'string' ? req.query.organizationId : undefined;
     const now = new Date();
@@ -67,7 +67,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
 
     if (queue === 'my-work') {
       const items = await prisma.task.findMany({
-        where: { tenantId, ...org, assignedToId: req.user!.id, status: { in: open } },
+        where: { ...tenantScope(tenantId), ...org, assignedToId: req.user!.id, status: { in: open } },
         orderBy: [{ dueAt: 'asc' }, { updatedAt: 'desc' }],
         take: 100
       });
@@ -76,7 +76,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     if (queue === 'organization-work') {
       if (!organizationId) return deny(res, 400, 'organizationId required');
       const items = await prisma.task.findMany({
-        where: { tenantId, organizationId, status: { in: open } },
+        where: { ...tenantScope(tenantId), organizationId, status: { in: open } },
         orderBy: [{ dueAt: 'asc' }],
         take: 100
       });
@@ -85,7 +85,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     if (queue === 'pending-follow-ups') {
       const items = await prisma.task.findMany({
         where: {
-          tenantId,
+          ...tenantScope(tenantId),
           ...org,
           source: ENROLLMENT_FOLLOWUP_SOURCE,
           status: { in: open },
@@ -98,7 +98,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     }
     if (queue === 'overdue') {
       const items = await prisma.task.findMany({
-        where: { tenantId, ...org, status: { in: open }, dueAt: { lt: now } },
+        where: { ...tenantScope(tenantId), ...org, status: { in: open }, dueAt: { lt: now } },
         orderBy: [{ dueAt: 'asc' }],
         take: 100
       });
@@ -106,7 +106,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     }
     if (queue === 'escalated') {
       const items = await prisma.escalationRecord.findMany({
-        where: { tenantId, ...org, status: { in: ['OPEN', 'ACKNOWLEDGED'] } },
+        where: { ...tenantScope(tenantId), ...org, status: { in: ['OPEN', 'ACKNOWLEDGED'] } },
         orderBy: [{ level: 'desc' }, { createdAt: 'desc' }],
         take: 100
       });
@@ -115,7 +115,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     if (queue === 'expiring-credentials') {
       const items = await prisma.automationAlert.findMany({
         where: {
-          tenantId,
+          ...tenantScope(tenantId),
           ...org,
           status: { in: ['PENDING', 'SENT'] },
           thresholdKey: { not: 'EXPIRED' }
@@ -128,7 +128,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     if (queue === 'revalidation-due') {
       const items = await prisma.enrollmentRevalidation.findMany({
         where: {
-          tenantId,
+          ...tenantScope(tenantId),
           status: { in: ['NOT_STARTED', 'UPCOMING', 'PREPARING', 'READY_FOR_INTERNAL_REVIEW', 'SUBMITTED', 'ACKNOWLEDGED', 'ADDITIONAL_INFORMATION_REQUIRED', 'OVERDUE'] }
         },
         orderBy: [{ dueDate: 'asc' }],
@@ -138,7 +138,7 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
     }
     if (queue === 'sla') {
       const items = await prisma.workflowSlaRecord.findMany({
-        where: { tenantId, ...org },
+        where: { ...tenantScope(tenantId), ...org },
         orderBy: [{ slaStatus: 'asc' }, { expectedCompletionAt: 'asc' }],
         take: 100
       });
@@ -151,8 +151,8 @@ router.get('/queues/:queue', async (req: AuthRequest, res: Response, next: NextF
 router.get('/policies', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canReadAutomation(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
-    await ensureDefaultPoliciesForTenant(tenantId);
+    const tenantId = automationTenant(req);
+    if (tenantId) await ensureDefaultPoliciesForTenant(tenantId);
     const kind = typeof req.query.kind === 'string' ? req.query.kind as AutomationPolicyKind : undefined;
     const organizationId = typeof req.query.organizationId === 'string' ? req.query.organizationId : undefined;
     const items = await listPolicies({ tenantId, kind, organizationId });
@@ -163,7 +163,7 @@ router.get('/policies', async (req: AuthRequest, res: Response, next: NextFuncti
 router.post('/policies', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canManageAutomationPolicies(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const body = z.object({
       id: z.string().optional(),
       kind: z.nativeEnum(AutomationPolicyKind),
@@ -194,9 +194,9 @@ router.post('/policies', async (req: AuthRequest, res: Response, next: NextFunct
 router.patch('/policies/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canManageAutomationPolicies(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const existing = await prisma.automationPolicy.findFirst({
-      where: { id: req.params.id, tenantId }
+      where: { id: req.params.id, ...tenantScope(tenantId) }
     });
     if (!existing) return deny(res, 404, 'Policy not found');
     const body = z.object({
@@ -231,11 +231,11 @@ router.patch('/policies/:id', async (req: AuthRequest, res: Response, next: Next
 router.get('/runs', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canReadAutomation(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const items = await prisma.automationJobRun.findMany({
-      where: {
-        OR: [{ tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }]
-      },
+      where: tenantId
+        ? { OR: [{ tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }] }
+        : {},
       orderBy: { startedAt: 'desc' },
       take: 50
     });
@@ -246,7 +246,8 @@ router.get('/runs', async (req: AuthRequest, res: Response, next: NextFunction) 
 router.post('/runs/sweep', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canRunAutomationJobs(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
+    if (!tenantId) return deny(res, 400, 'Select a client before running an automation sweep');
     const run = await runTenantAutomationSweep(tenantId, req.user!.id);
     await audit(req, 'CREATE', 'automationJobRun', run.id, undefined, {
       jobType: run.jobType,
@@ -259,8 +260,8 @@ router.post('/runs/sweep', async (req: AuthRequest, res: Response, next: NextFun
 router.post('/escalations/:id/acknowledge', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canRunAutomationJobs(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
-    const row = await prisma.escalationRecord.findFirst({ where: { id: req.params.id, tenantId } });
+    const tenantId = automationTenant(req);
+    const row = await prisma.escalationRecord.findFirst({ where: { id: req.params.id, ...tenantScope(tenantId) } });
     if (!row) return deny(res, 404, 'Escalation not found');
     const updated = await prisma.escalationRecord.update({
       where: { id: row.id },
@@ -280,9 +281,9 @@ router.post('/escalations/:id/resolve', async (req: AuthRequest, res: Response, 
     if (!canManageAutomationPolicies(req.user!.role) && req.user!.role !== Role.APPROVER) {
       return deny(res, 403, 'Insufficient permissions');
     }
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const body = z.object({ resolutionNotes: z.string().max(2000).optional() }).parse(req.body || {});
-    const row = await prisma.escalationRecord.findFirst({ where: { id: req.params.id, tenantId } });
+    const row = await prisma.escalationRecord.findFirst({ where: { id: req.params.id, ...tenantScope(tenantId) } });
     if (!row) return deny(res, 404, 'Escalation not found');
     const updated = await prisma.escalationRecord.update({
       where: { id: row.id },
@@ -301,8 +302,8 @@ router.post('/escalations/:id/resolve', async (req: AuthRequest, res: Response, 
 router.post('/alerts/:id/acknowledge', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canRunAutomationJobs(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
-    const row = await prisma.automationAlert.findFirst({ where: { id: req.params.id, tenantId } });
+    const tenantId = automationTenant(req);
+    const row = await prisma.automationAlert.findFirst({ where: { id: req.params.id, ...tenantScope(tenantId) } });
     if (!row) return deny(res, 404, 'Alert not found');
     const updated = await prisma.automationAlert.update({
       where: { id: row.id },
@@ -318,7 +319,7 @@ router.post('/alerts/:id/acknowledge', async (req: AuthRequest, res: Response, n
 
 router.post('/tasks/:taskId/reassign', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const body = z.object({
       toUserId: z.string().min(1),
       reason: z.string().max(500).optional()
@@ -339,7 +340,7 @@ router.post('/tasks/:taskId/reassign', async (req: AuthRequest, res: Response, n
 router.get('/calendar', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!canReadAutomation(req.user!.role)) return deny(res, 403, 'Insufficient permissions');
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const orgRestriction = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
     const data = await getCredentialExpirationCalendar({
       tenantId,
@@ -364,7 +365,7 @@ router.get('/ops', async (req: AuthRequest, res: Response, next: NextFunction) =
     if (!canManageAutomationPolicies(req.user!.role) && req.user!.role !== Role.APPROVER) {
       return deny(res, 403, 'Insufficient permissions');
     }
-    const tenantId = requireTenant(req);
+    const tenantId = automationTenant(req);
     const data = await getAutomationOpsVisibility({
       tenantId,
       organizationId: typeof req.query.organizationId === 'string' ? req.query.organizationId : undefined,

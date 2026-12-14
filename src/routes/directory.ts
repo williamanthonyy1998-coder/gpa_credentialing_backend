@@ -9,7 +9,8 @@ import { assertResourceRecordAccess } from '../services/orgAccess';
 import {
   assertProviderInTenant,
   assertRecordInTenant,
-  requireTenantContext
+  hasGlobalPlatformScope,
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 
 const facilityProviderSelect = {
@@ -119,7 +120,7 @@ const scheduleSchema = z.object({
 
 router.get('/practices/:id/detail', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'practices', req.params.id, req.tenantContext);
     const practice = await prisma.practice.findUnique({
       where: { id: req.params.id },
@@ -138,7 +139,7 @@ router.get('/practices/:id/detail', async (req: AuthRequest, res: Response, next
 
 router.get('/practices/:id/owners', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'practices', req.params.id, req.tenantContext);
     const summary = await ownershipSummary(req.params.id);
     res.json({
@@ -151,7 +152,7 @@ router.get('/practices/:id/owners', async (req: AuthRequest, res: Response, next
 
 router.post('/practice-owners', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = clean(ownerSchema.parse(req.body));
     await assertRecordInTenant(req.tenantContext!, 'practices', data.practiceId);
@@ -168,7 +169,7 @@ router.post('/practice-owners', async (req: AuthRequest, res: Response, next: Ne
 
 router.patch('/practice-owners/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = clean(ownerSchema.partial().parse(req.body));
     const before = await prisma.practiceOwner.findUnique({ where: { id: req.params.id } });
@@ -189,7 +190,7 @@ router.patch('/practice-owners/:id', async (req: AuthRequest, res: Response, nex
 
 router.delete('/practice-owners/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
@@ -204,7 +205,7 @@ router.delete('/practice-owners/:id', async (req: AuthRequest, res: Response, ne
 
 router.get('/facilities/:id/detail', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', req.params.id, req.tenantContext);
     const facility = await prisma.facility.findUnique({
       where: { id: req.params.id },
@@ -226,7 +227,7 @@ router.get('/facilities/:id/detail', async (req: AuthRequest, res: Response, nex
 /** Lightweight facility-scoped provider list (same ProviderFacility join as detail). */
 router.get('/facilities/:id/providers', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', req.params.id, req.tenantContext);
     const facility = await prisma.facility.findUnique({
       where: { id: req.params.id },
@@ -251,7 +252,7 @@ router.get('/facilities/:id/providers', async (req: AuthRequest, res: Response, 
 
 router.get('/facility-contacts', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const facilityId = String(req.query.facilityId || '').trim();
     if (!facilityId) return res.status(400).json({ error: 'facilityId is required' });
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', facilityId, req.tenantContext);
@@ -266,7 +267,7 @@ router.get('/facility-contacts', async (req: AuthRequest, res: Response, next: N
 
 router.post('/facility-contacts', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = clean(contactSchema.parse(req.body));
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', data.facilityId, req.tenantContext);
@@ -278,7 +279,7 @@ router.post('/facility-contacts', async (req: AuthRequest, res: Response, next: 
 
 router.patch('/facility-contacts/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = clean(contactObjectSchema.partial().parse(req.body));
     const before = await prisma.facilityContact.findUnique({ where: { id: req.params.id } });
@@ -292,7 +293,7 @@ router.patch('/facility-contacts/:id', async (req: AuthRequest, res: Response, n
 
 router.delete('/facility-contacts/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
@@ -307,7 +308,7 @@ router.delete('/facility-contacts/:id', async (req: AuthRequest, res: Response, 
 
 router.put('/facilities/:id/schedule', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', req.params.id, req.tenantContext);
     const schedule = scheduleSchema.parse(req.body?.schedule ?? req.body);
@@ -321,7 +322,7 @@ router.put('/facilities/:id/schedule', async (req: AuthRequest, res: Response, n
 
 router.post('/provider-facilities', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = z.object({
       providerId: z.string().min(1),
@@ -331,9 +332,14 @@ router.post('/provider-facilities', async (req: AuthRequest, res: Response, next
       endAt: z.coerce.date().optional().nullable()
     }).parse(req.body);
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', data.facilityId, req.tenantContext);
-    await assertProviderInTenant(req.tenantContext!.tenantId, data.providerId);
-    const provider = await prisma.provider.findUnique({ where: { id: data.providerId }, select: { id: true } });
-    if (!provider) return res.status(400).json({ error: 'Provider not found' });
+    if (req.tenantContext!.tenantId) {
+      await assertProviderInTenant(req.tenantContext!.tenantId, data.providerId);
+    } else if (!hasGlobalPlatformScope(req.tenantContext)) {
+      return res.status(403).json({ error: 'Tenant context required' });
+    } else {
+      const provider = await prisma.provider.findUnique({ where: { id: data.providerId }, select: { id: true } });
+      if (!provider) return res.status(400).json({ error: 'Provider not found' });
+    }
     const facility = await prisma.facility.findUnique({ where: { id: data.facilityId }, select: { id: true } });
     if (!facility) return res.status(400).json({ error: 'Facility not found' });
     const row = await prisma.providerFacility.upsert({
@@ -352,12 +358,14 @@ router.post('/provider-facilities', async (req: AuthRequest, res: Response, next
 
 router.delete('/provider-facilities/:providerId/:facilityId', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     await assertResourceRecordAccess(req.user!.id, req.user!.role, 'facilities', req.params.facilityId, req.tenantContext);
-    await assertProviderInTenant(req.tenantContext!.tenantId, req.params.providerId);
+    if (req.tenantContext!.tenantId) {
+      await assertProviderInTenant(req.tenantContext!.tenantId, req.params.providerId);
+    }
     const before = await prisma.providerFacility.findUnique({
       where: { providerId_facilityId: { providerId: req.params.providerId, facilityId: req.params.facilityId } }
     });
@@ -372,7 +380,7 @@ router.delete('/provider-facilities/:providerId/:facilityId', async (req: AuthRe
 
 router.post('/provider-practices', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const data = z.object({
       providerId: z.string().min(1),
@@ -382,7 +390,14 @@ router.post('/provider-practices', async (req: AuthRequest, res: Response, next:
       endAt: z.coerce.date().optional().nullable()
     }).parse(req.body);
     await assertRecordInTenant(req.tenantContext!, 'practices', data.practiceId);
-    await assertProviderInTenant(req.tenantContext!.tenantId, data.providerId);
+    if (req.tenantContext!.tenantId) {
+      await assertProviderInTenant(req.tenantContext!.tenantId, data.providerId);
+    } else if (!hasGlobalPlatformScope(req.tenantContext)) {
+      return res.status(403).json({ error: 'Tenant context required' });
+    } else {
+      const provider = await prisma.provider.findUnique({ where: { id: data.providerId }, select: { id: true } });
+      if (!provider) return res.status(400).json({ error: 'Provider not found' });
+    }
     const row = await prisma.providerPractice.upsert({
       where: { providerId_practiceId: { providerId: data.providerId, practiceId: data.practiceId } },
       update: { affiliationTitle: data.affiliationTitle || undefined, effectiveAt: data.effectiveAt || undefined, endAt: data.endAt || undefined },

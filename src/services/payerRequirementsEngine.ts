@@ -169,15 +169,15 @@ export async function listPayerRequirements(input: {
     and.push({ OR: [{ payerPlanId: input.payerPlanId }, { payerPlanId: null }] });
   }
   if (input.category) and.push({ category: input.category });
-  // Platform + this tenant only
-  and.push({
-    OR: [
-      { scope: DirectoryScope.PLATFORM, tenantId: null },
-      ...(input.tenantId
-        ? [{ scope: DirectoryScope.TENANT, tenantId: input.tenantId }]
-        : [])
-    ]
-  });
+  // Selected tenant sees platform + its own rows. No tenant (global admin) is unscoped.
+  if (input.tenantId) {
+    and.push({
+      OR: [
+        { scope: DirectoryScope.PLATFORM, tenantId: null },
+        { scope: DirectoryScope.TENANT, tenantId: input.tenantId }
+      ]
+    });
+  }
   return prisma.payerRequirement.findMany({
     where: { AND: and },
     include: {

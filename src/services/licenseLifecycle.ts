@@ -172,9 +172,10 @@ async function writeLicenseEvent(input: {
   });
 }
 
-export async function assertLicenseInTenant(tenantId: string, licenseId: string) {
+export async function assertLicenseInTenant(tenantId: string | null, licenseId: string) {
   const lic = await prisma.license.findUnique({ where: { id: licenseId } });
   if (!lic) deny('License not found', 404);
+  if (!tenantId) return lic;
   await assertProviderInTenant(tenantId, lic.providerId);
   // RT-03: legacy null tenantId is unproven — deny rather than share across tenants.
   if (!lic.tenantId || lic.tenantId !== tenantId) deny('License not found', 404);
@@ -182,7 +183,7 @@ export async function assertLicenseInTenant(tenantId: string, licenseId: string)
 }
 
 async function assertNoDuplicateActive(input: {
-  tenantId: string;
+  tenantId: string | null;
   providerId: string;
   number: string | null;
   licenseTypeId?: string | null;
@@ -233,7 +234,7 @@ async function assertNoDuplicateActive(input: {
 }
 
 export async function createLicense(input: {
-  tenantId: string;
+  tenantId: string | null;
   providerId: string;
   body: any;
   actorId: string;
@@ -301,7 +302,7 @@ export async function createLicense(input: {
 }
 
 export async function updateLicense(input: {
-  tenantId: string;
+  tenantId: string | null;
   licenseId: string;
   body: any;
   actorId: string;
@@ -380,7 +381,7 @@ export async function updateLicense(input: {
   return annotateLicense(row, input.audience);
 }
 
-export async function submitLicenseForReview(tenantId: string, licenseId: string, actorId: string) {
+export async function submitLicenseForReview(tenantId: string | null, licenseId: string, actorId: string) {
   const before = await assertLicenseInTenant(tenantId, licenseId);
   if (before.archived) deny('Archived licenses cannot be submitted');
   if (!before.number || !(before.licenseTypeId || before.type)) {
@@ -539,7 +540,7 @@ export async function requestLicenseCorrection(
  * Pending renewal never makes the expired license appear current.
  */
 export async function renewLicense(input: {
-  tenantId: string;
+  tenantId: string | null;
   licenseId: string;
   body: any;
   actorId: string;
@@ -623,17 +624,21 @@ export async function archiveLicense(tenantId: string, licenseId: string, actorI
 }
 
 export async function listProviderLicenses(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   audience: LicenseAudience,
   opts?: { includeArchived?: boolean }
 ) {
-  await assertProviderInTenant(tenantId, providerId);
+  if (tenantId) await assertProviderInTenant(tenantId, providerId);
+  else {
+    const provider = await prisma.provider.findUnique({ where: { id: providerId }, select: { id: true } });
+    if (!provider) deny('Provider not found', 404);
+  }
   const rows = await prisma.license.findMany({
     where: {
       providerId,
-      // RT-03: do not surface legacy null-tenantId licenses to any tenant.
-      tenantId,
+      // RT-03: tenant callers must not see legacy null-tenantId licenses.
+      ...(tenantId ? { tenantId } : {}),
       ...(opts?.includeArchived ? {} : { archived: false })
     },
     include: { licenseType: true, usState: true, renewals: { select: { id: true, expiresAt: true, verificationStatus: true } } },
@@ -642,7 +647,7 @@ export async function listProviderLicenses(
   return rows.map((r) => annotateLicense(r, audience));
 }
 
-export async function getLicenseHistory(tenantId: string, licenseId: string) {
+export async function getLicenseHistory(tenantId: string | null, licenseId: string) {
   await assertLicenseInTenant(tenantId, licenseId);
   return prisma.licenseEvent.findMany({
     where: { licenseId },
@@ -651,7 +656,7 @@ export async function getLicenseHistory(tenantId: string, licenseId: string) {
   });
 }
 
-export async function getLicenseExpirationSummary(tenantId: string, filters: {
+export async function getLicenseExpirationSummary(tenantId: string | null, filters: {
   providerId?: string;
   licenseTypeId?: string;
   usStateId?: string;
@@ -659,11 +664,12 @@ export async function getLicenseExpirationSummary(tenantId: string, filters: {
 }) {
   const where: any = {
     archived: false,
-    tenantId,
-    provider: { tenantLinks: { some: { tenantId } } }
+    ...(tenantId
+      ? { tenantId, provider: { tenantLinks: { some: { tenantId } } } }
+      : {})
   };
   if (filters.providerId) {
-    await assertProviderInTenant(tenantId, filters.providerId);
+    if (tenantId) await assertProviderInTenant(tenantId, filters.providerId);
     where.providerId = filters.providerId;
   }
   if (filters.licenseTypeId) where.licenseTypeId = filters.licenseTypeId;

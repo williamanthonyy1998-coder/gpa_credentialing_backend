@@ -841,7 +841,8 @@ export async function runCredentialingQaScan(input: {
   }
 }
 
-export async function getCredentialingQaDashboard(tenantId: string) {
+export async function getCredentialingQaDashboard(tenantId: string | null) {
+  const scope = tenantId ? { tenantId } : {};
   const now = new Date();
   const in30 = new Date(now.getTime() + 30 * 86400000);
   const in90 = new Date(now.getTime() + 90 * 86400000);
@@ -862,15 +863,15 @@ export async function getCredentialingQaDashboard(tenantId: string) {
     reviewsAwaiting,
     incompleteSpecialty
   ] = await Promise.all([
-    prisma.tenantProvider.count({ where: { tenantId } }),
+    prisma.tenantProvider.count({ where: scope }),
     prisma.license.count({
-      where: { tenantId, verificationStatus: 'PENDING_REVIEW', archived: false }
+      where: { ...scope, verificationStatus: 'PENDING_REVIEW', archived: false }
     }),
     prisma.license.count({
-      where: { tenantId, verificationStatus: 'REJECTED', archived: false }
+      where: { ...scope, verificationStatus: 'REJECTED', archived: false }
     }),
     prisma.license.count({
-      where: { tenantId, expiresAt: { lt: now }, archived: false }
+      where: { ...scope, expiresAt: { lt: now }, archived: false }
     }),
     prisma.license.count({
       where: {
@@ -888,24 +889,24 @@ export async function getCredentialingQaDashboard(tenantId: string) {
     }),
     // Approximate pending history across sections
     Promise.all([
-      prisma.providerEducation.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerResidency.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerFellowship.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerBoardCertification.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerProfessionalCertification.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerEmployment.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerHospitalAffiliation.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerMalpracticePolicy.count({ where: { tenantId, verificationStatus: 'PENDING_REVIEW' } })
+      prisma.providerEducation.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerResidency.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerFellowship.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerBoardCertification.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerProfessionalCertification.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerEmployment.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerHospitalAffiliation.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerMalpracticePolicy.count({ where: { ...scope, verificationStatus: 'PENDING_REVIEW' } })
     ]).then((xs) => xs.reduce((a, b) => a + b, 0)),
     Promise.all([
-      prisma.providerEducation.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerResidency.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerFellowship.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerBoardCertification.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerProfessionalCertification.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerEmployment.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerHospitalAffiliation.count({ where: { tenantId, verificationStatus: 'REJECTED' } }),
-      prisma.providerMalpracticePolicy.count({ where: { tenantId, verificationStatus: 'REJECTED' } })
+      prisma.providerEducation.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerResidency.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerFellowship.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerBoardCertification.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerProfessionalCertification.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerEmployment.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerHospitalAffiliation.count({ where: { ...scope, verificationStatus: 'REJECTED' } }),
+      prisma.providerMalpracticePolicy.count({ where: { ...scope, verificationStatus: 'REJECTED' } })
     ]).then((xs) => xs.reduce((a, b) => a + b, 0)),
     prisma.document.count({
       where: {
@@ -921,27 +922,27 @@ export async function getCredentialingQaDashboard(tenantId: string) {
     }),
     prisma.task.count({
       where: {
-        tenantId,
+        ...scope,
         source: 'CREDENTIALING_GAP',
         status: { in: ['OPEN', 'IN_PROGRESS', 'BLOCKED'] }
       }
     }),
     prisma.dataQualityIssue.count({
       where: {
-        tenantId,
+        ...scope,
         directoryType: { startsWith: 'credentialing.' },
         status: { in: OPENISH }
       }
     }),
     prisma.providerProfileReview.count({
       where: {
-        tenantId,
+        ...scope,
         status: { in: ['IN_PROGRESS', 'CORRECTIONS_REQUESTED', 'RESUBMITTED'] }
       }
     }),
     prisma.tenantProvider.count({
       where: {
-        tenantId,
+        ...scope,
         provider: { primarySpecialtyId: null }
       }
     })
@@ -1060,9 +1061,9 @@ export async function resolveCredentialingQaFinding(input: {
   });
 }
 
-export async function listCredentialingQaScans(tenantId: string, opts: { limit?: number } = {}) {
+export async function listCredentialingQaScans(tenantId: string | null, opts: { limit?: number } = {}) {
   return prisma.credentialingQaScan.findMany({
-    where: { tenantId },
+    where: tenantId ? { tenantId } : {},
     orderBy: { startedAt: 'desc' },
     take: Math.min(opts.limit ?? 20, 50)
   });

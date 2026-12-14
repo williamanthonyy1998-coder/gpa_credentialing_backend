@@ -5,6 +5,7 @@ import {
   assertRecordInTenant,
   denyNotFound,
   getTenantOrganizationIds,
+  hasGlobalPlatformScope,
   requireTenantContext
 } from './tenantAccess';
 
@@ -35,6 +36,10 @@ export async function getAuthorizedOrganizationIds(
   role: Role,
   tenantCtx?: TenantAuthContext | null
 ): Promise<string[]> {
+  if (tenantCtx && hasGlobalPlatformScope(tenantCtx) && !tenantCtx.tenantId) {
+    const rows = await prisma.organization.findMany({ select: { id: true } });
+    return rows.map((r) => r.id);
+  }
   if (tenantCtx) {
     requireTenantContext(tenantCtx);
     const tenantOrgIds = await getTenantOrganizationIds(tenantCtx.tenantId);
@@ -79,6 +84,14 @@ export async function assertOrganizationAccess(
   if (!organizationId) {
     // Missing ownership is deny for tenant-scoped resources.
     if (tenantCtx) denyNotFound();
+    return;
+  }
+  if (tenantCtx && hasGlobalPlatformScope(tenantCtx) && !tenantCtx.tenantId) {
+    const org = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true }
+    });
+    if (!org) denyNotFound();
     return;
   }
   if (tenantCtx) {
@@ -245,6 +258,10 @@ export async function assertResourceRecordAccess(
 ) {
   if (['payers', 'plans', 'employees'].includes(resource)) {
     // Platform-global reference / HR directories — platform role gates elsewhere.
+    return;
+  }
+  if (tenantCtx && hasGlobalPlatformScope(tenantCtx) && !tenantCtx.tenantId) {
+    await assertRecordInTenant(tenantCtx, resource, id);
     return;
   }
   if (tenantCtx) {

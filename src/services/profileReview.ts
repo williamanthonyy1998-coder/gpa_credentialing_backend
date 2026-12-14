@@ -26,15 +26,28 @@ export function canViewInternalReviewNotes(role: Role) {
   return canDriveProfileReview(role) || role === Role.AUDITOR || role === Role.ENROLLMENT_SPECIALIST;
 }
 
-async function getOrCreateReview(tenantId: string, providerId: string) {
+async function getOrCreateReview(tenantId: string | null, providerId: string) {
   const existing = await prisma.providerProfileReview.findFirst({
-    where: { tenantId, providerId },
+    where: { ...(tenantId ? { tenantId } : {}), providerId },
     orderBy: { updatedAt: 'desc' }
   });
   if (existing) return existing;
+  let stampTenantId = tenantId;
+  if (!stampTenantId) {
+    const link = await prisma.tenantProvider.findFirst({
+      where: { providerId },
+      select: { tenantId: true }
+    });
+    stampTenantId = link?.tenantId ?? null;
+  }
+  if (!stampTenantId) {
+    const err: any = new Error('Provider is not linked to a client account');
+    err.status = 400;
+    throw err;
+  }
   return prisma.providerProfileReview.create({
     data: {
-      tenantId,
+      tenantId: stampTenantId,
       providerId,
       status: ProfileReviewStatus.NOT_STARTED
     }
@@ -66,9 +79,10 @@ function sanitizeReview(row: any, audience: 'gpa' | 'client' | 'provider') {
 }
 
 async function notifyTenantCredentialingManagers(
-  tenantId: string,
+  tenantId: string | null,
   payload: { title: string; body: string; entityId: string; href?: string }
 ) {
+  if (!tenantId) return;
   const memberships = await prisma.tenantMembership.findMany({
     where: {
       tenantId,
@@ -93,12 +107,12 @@ async function notifyTenantCredentialingManagers(
 }
 
 async function notifyExternalProviderForProvider(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   payload: { title: string; body: string; entityId: string }
 ) {
   const intake = await prisma.intakeRequest.findFirst({
-    where: { tenantId, convertedProviderId: providerId, providerUserId: { not: null } },
+    where: { ...(tenantId ? { tenantId } : {}), convertedProviderId: providerId, providerUserId: { not: null } },
     select: { providerUserId: true }
   });
   if (intake?.providerUserId) {
@@ -115,19 +129,19 @@ async function notifyExternalProviderForProvider(
 }
 
 export async function getProfileReview(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   audience: 'gpa' | 'client' | 'provider'
 ) {
   await assertProviderInTenant(tenantId, providerId);
   const row = await prisma.providerProfileReview.findFirst({
-    where: { tenantId, providerId },
+    where: { ...(tenantId ? { tenantId } : {}), providerId },
     orderBy: { updatedAt: 'desc' }
   });
   return sanitizeReview(row, audience);
 }
 
-export async function listProfileReviewHistory(tenantId: string, providerId: string) {
+export async function listProfileReviewHistory(tenantId: string | null, providerId: string) {
   await assertProviderInTenant(tenantId, providerId);
   // Single current review row; history is reflected via audit events.
   const audits = await prisma.auditEvent.findMany({
@@ -164,7 +178,7 @@ export async function listProfileReviewHistory(tenantId: string, providerId: str
  * Start internal profile review. Does NOT verify licenses or history records.
  */
 export async function startProfileReview(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   actorId: string,
   role: Role,
@@ -198,7 +212,7 @@ export async function startProfileReview(
 }
 
 export async function requestProfileCorrections(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   actorId: string,
   role: Role,
@@ -251,7 +265,7 @@ export async function requestProfileCorrections(
  * Client/provider marks that corrections were submitted. Does NOT self-verify licenses/history.
  */
 export async function submitProfileCorrections(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   actorId: string,
   role: Role
@@ -298,7 +312,7 @@ export async function submitProfileCorrections(
  * Complete internal profile review. Explicitly does NOT verify licenses or history.
  */
 export async function completeProfileReview(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   actorId: string,
   role: Role,

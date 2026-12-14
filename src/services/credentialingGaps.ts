@@ -70,7 +70,7 @@ function draftsFromAssessment(
  * - Never marks resolved solely from a UI click without reassessing data.
  */
 export async function syncCredentialingGaps(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   actorId?: string | null,
   audience: ReadinessAudience = 'gpa'
@@ -81,7 +81,7 @@ export async function syncCredentialingGaps(
   const draftMap = new Map(drafts.map((d) => [d.fingerprint, d]));
 
   const existing = await prisma.task.findMany({
-    where: { tenantId, providerId, source: GAP_SOURCE }
+    where: { ...(tenantId ? { tenantId } : {}), providerId, source: GAP_SOURCE }
   });
 
   const openStatuses: TaskStatus[] = [TaskStatus.OPEN, TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED];
@@ -159,7 +159,7 @@ export async function syncCredentialingGaps(
 }
 
 export async function listCredentialingGaps(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   opts: { includeResolved?: boolean } = {}
 ) {
@@ -206,14 +206,14 @@ export async function listCredentialingGaps(
  * is no longer produced. Cannot bypass underlying requirements.
  */
 export async function attemptResolveGap(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   taskId: string,
   actorId?: string | null
 ) {
   await assertProviderInTenant(tenantId, providerId);
   const task = await prisma.task.findFirst({
-    where: { id: taskId, tenantId, providerId, source: GAP_SOURCE }
+    where: { id: taskId, ...(tenantId ? { tenantId } : {}), providerId, source: GAP_SOURCE }
   });
   if (!task) {
     const err: any = new Error('Gap not found');

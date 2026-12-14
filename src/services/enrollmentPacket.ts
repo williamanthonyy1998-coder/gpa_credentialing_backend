@@ -87,9 +87,9 @@ export function computePacketReadiness(
   return EnrollmentPacketStatus.INCOMPLETE;
 }
 
-async function loadEnrollment(tenantId: string, enrollmentId: string) {
+async function loadEnrollment(tenantId: string | null, enrollmentId: string) {
   const enrollment = await prisma.enrollmentApplication.findFirst({
-    where: { id: enrollmentId, tenantId },
+    where: { id: enrollmentId, ...(tenantId ? { tenantId } : {}) },
     include: {
       payerPlan: { include: { payer: true } },
       provider: true,
@@ -373,9 +373,9 @@ async function ensurePacketGapTask(input: {
   });
 }
 
-export async function getLatestPacket(tenantId: string, enrollmentId: string) {
+export async function getLatestPacket(tenantId: string | null, enrollmentId: string) {
   return prisma.enrollmentPacket.findFirst({
-    where: { tenantId, enrollmentId },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
     orderBy: { version: 'desc' },
     include: {
       items: { orderBy: [{ sortOrder: 'asc' }, { requirementTitle: 'asc' }] }
@@ -383,9 +383,9 @@ export async function getLatestPacket(tenantId: string, enrollmentId: string) {
   });
 }
 
-export async function listPacketHistory(tenantId: string, enrollmentId: string) {
+export async function listPacketHistory(tenantId: string | null, enrollmentId: string) {
   return prisma.enrollmentPacket.findMany({
-    where: { tenantId, enrollmentId },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
     orderBy: { version: 'desc' },
     select: {
       id: true,

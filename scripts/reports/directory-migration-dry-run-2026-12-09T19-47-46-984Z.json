@@ -1,0 +1,841 @@
+{
+  "mode": "dry-run",
+  "startedAt": "2026-12-09T19:47:24.228Z",
+  "before": {
+    "practices": 8,
+    "facilities": 21,
+    "facilitiesMissingPractice": 13,
+    "providers": 64,
+    "providersMissingLocation": 56,
+    "providerFacility": 18,
+    "providerPractice": 5
+  },
+  "applied": [],
+  "wouldApply": [],
+  "manualReview": [
+    {
+      "entity": "Facility",
+      "id": "cmwjihekk000757goko0vcuss",
+      "label": "Fac 1794848541318-ah6kp (cmwjihekk000757goko0vcuss)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjihds3000557goz18yg6oo"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjihds3000557goz18yg6oo has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjihf6y000b57n89z240buq",
+      "label": "FacB 1794848541311-hikj3 (cmwjihf6y000b57n89z240buq)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjihczp000557n80eoxn7vu"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjihczp000557n80eoxn7vu has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjihgrh000a57ogbb5626oq",
+      "label": "Fac 1794848541471-wgeji (cmwjihgrh000a57ogbb5626oq)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjihg4t000857ogoucdfngf"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjihg4t000857ogoucdfngf has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjihx2i001957goesck3g34",
+      "label": "Fac 1794848567061-5slk9 (cmwjihx2i001957goesck3g34)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjihwi8001757gog6cm0qpt"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjihwi8001757gog6cm0qpt has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjij463002657n8ckaoykyq",
+      "label": "FacB 1794848622762-g7jjc (cmwjij463002657n8ckaoykyq)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjij2gu002057n8r9fi1rf8"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjij2gu002057n8r9fi1rf8 has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjijdda001p57og8ce8n4ye",
+      "label": "Fac 1794848631033-g0gls (cmwjijdda001p57og8ce8n4ye)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjijckr001n57ogofkx710z"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjijckr001n57ogofkx710z has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjijpaw003157n87s99uxa3",
+      "label": "FacB 1794848649999-hbrva (cmwjijpaw003157n87s99uxa3)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjijnlh002v57n8vqlm4ila"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjijnlh002v57n8vqlm4ila has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjildu5003e57og325vx7k4",
+      "label": "Fac 1794848726429-kxpl0 (cmwjildu5003e57og325vx7k4)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjild7c003c57ognqqrwau5"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjild7c003c57ognqqrwau5 has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjin6zl004p57oguvkmp83l",
+      "label": "Fac 1794848810226-9hfb8 (cmwjin6zl004p57oguvkmp83l)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjin6cv004n57og26ywjhom"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjin6cv004n57og26ywjhom has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjiol24006057og882iwgo5",
+      "label": "Fac 1794848875973-6mnes (cmwjiol24006057og882iwgo5)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjiokgb005y57og9g03z9kn"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjiokgb005y57og9g03z9kn has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjipun2007957ogdysgdbmo",
+      "label": "Fac 1794848934875-lu62j (cmwjipun2007957ogdysgdbmo)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjipu0a007757ogo0im9tbh"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjipu0a007757ogo0im9tbh has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjir0hg008e57ogypylwgg7",
+      "label": "Fac 1794848988898-hi5xz (cmwjir0hg008e57ogypylwgg7)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjiqzuo008c57og3372pub1"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjiqzuo008c57og3372pub1 has no Practice rows"
+    },
+    {
+      "entity": "Facility",
+      "id": "cmwjirw9g009d57ogf3qahoun",
+      "label": "Fac 1794849030268-cdrgn (cmwjirw9g009d57ogf3qahoun)",
+      "from": {
+        "practiceId": null,
+        "organizationId": "cmwjirvmt009b57og383t9m9w"
+      },
+      "decision": "MANUAL_REVIEW_FACILITY_NO_PRACTICE",
+      "notes": "Organization cmwjirvmt009b57og383t9m9w has no Practice rows"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjii1uc000157kccltos48j",
+      "label": "History1794848575660-lkpqgr, Pat (cmwjii1uc000157kccltos48j)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjii46g000657kc9bgqprfd",
+      "label": "History1794848579762-l6ki12, Pat (cmwjii46g000657kc9bgqprfd)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjij2to001557kc86huyuxk",
+      "label": "History1794848624444-qpei8y, Pat (cmwjij2to001557kc86huyuxk)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihc1h00025794tglqin3m",
+      "label": "Prov1794848540495-07nol, Qa (cmwjihc1h00025794tglqin3m)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihc7a000257zg4m7lfyce",
+      "label": "Prov1794848540515-jz3ia, Ready (cmwjihc7a000257zg4m7lfyce)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihf6y000857goem28njcr",
+      "label": "Prov1794848541318-ah6kp, Pkt NPI 9485481378 (cmwjihf6y000857goem28njcr)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848541318-ah6kp (cmwjihekk000757goko0vcuss) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihhed000b57og5o5ls8fw",
+      "label": "Prov1794848541471-wgeji, Sub NPI 8485509953 (cmwjihhed000b57og5o5ls8fw)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848541471-wgeji (cmwjihgrh000a57ogbb5626oq) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihffn000757zsabzb5p78",
+      "label": "Prov1794848541581-c1js4, Int NPI 7485484494 (cmwjihffn000757zsabzb5p78)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihfr90006579cgycuxy1p",
+      "label": "Prov1794848542393-fv8c4, Rev NPI 6485488689 (cmwjihfr90006579cgycuxy1p)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihny9000k579c7tmasuj8",
+      "label": "Prov1794848555154-b0n3x, Rev NPI 6485593135 (cmwjihny9000k579c7tmasuj8)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihnj1000b57zgcnemaz1g",
+      "label": "Prov1794848557275-7a8p6, Ready (cmwjihnj1000b57zgcnemaz1g)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihxmp001a57gom66uxz1g",
+      "label": "Prov1794848567061-5slk9, Pkt NPI 9485720323 (cmwjihxmp001a57gom66uxz1g)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848567061-5slk9 (cmwjihx2i001957goesck3g34) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihwer000157hc77xh5vhn",
+      "label": "Prov1794848568325-5a4rf, Lic (cmwjihwer000157hc77xh5vhn)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjii3l7000g578klk08da8a",
+      "label": "Prov1794848570554-7c8o, Shared (cmwjii3l7000g578klk08da8a)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjii6qc001257zsz3f0u1wp",
+      "label": "Prov1794848579267-amc7r, Int NPI 7485838276 (cmwjii6qc001257zsz3f0u1wp)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjii72m000o57zgqfl16r2d",
+      "label": "Prov1794848582479-uddgw, Ready (cmwjii72m000o57zgqfl16r2d)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiifcy001a578k6c3zah26",
+      "label": "Prov1794848586694-6rp0, Shared (cmwjiifcy001a578k6c3zah26)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiiiod000d5794t19we42i",
+      "label": "Prov1794848597743-d58a3, Qa (cmwjiiiod000d5794t19we42i)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiiovu001357zg8gf8lhtn",
+      "label": "Prov1794848605833-i0tya, Ready (cmwjiiovu001357zg8gf8lhtn)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiivs6000g57awpebb4obd",
+      "label": "Prov1794848606303-ubib, Shared (cmwjiivs6000g57awpebb4obd)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiiys8001e57zgt26eqptu",
+      "label": "Prov1794848618541-zzkti, Ready (cmwjiiys8001e57zgt26eqptu)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjij7vb001c57awe0d1eqjs",
+      "label": "Prov1794848624211-znyc, Shared (cmwjij7vb001c57awe0d1eqjs)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjij6dd000o5794wh53r66o",
+      "label": "Prov1794848628460-pfloj, Qa (cmwjij6dd000o5794wh53r66o)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjije00001q57og01ln44fe",
+      "label": "Prov1794848631033-g0gls, Sub NPI 8486399035 (cmwjije00001q57og01ln44fe)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848631033-g0gls (cmwjijdda001p57og8ce8n4ye) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjijl0v002857awihfiz0mo",
+      "label": "Prov1794848640811-09x5, Shared (cmwjijl0v002857awihfiz0mo)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjijxvf003457aw1boknby9",
+      "label": "Prov1794848657749-8a1y, Shared (cmwjijxvf003457aw1boknby9)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjik1br001z57zglye2ilq7",
+      "label": "Prov1794848668613-e1hjw, Ready (cmwjik1br001z57zglye2ilq7)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjikeo4004057awzqp7ujz5",
+      "label": "Prov1794848679426-as1m, Shared (cmwjikeo4004057awzqp7ujz5)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjikvr5004w57awcng43zy0",
+      "label": "Prov1794848701228-zchv, Shared (cmwjikvr5004w57awcng43zy0)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjikzeg00115794oredpi0w",
+      "label": "Prov1794848712736-c9xsq, Qa (cmwjikzeg00115794oredpi0w)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjil7gs005s57awadi1hpxk",
+      "label": "Prov1794848716698-5shq, Shared (cmwjil7gs005s57awadi1hpxk)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjileh2003f57ogrczpqiue",
+      "label": "Prov1794848726429-kxpl0, Sub NPI 8487338280 (cmwjileh2003f57ogrczpqiue)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848726429-kxpl0 (cmwjildu5003e57og325vx7k4) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjilap4001a5794gwxrn6bn",
+      "label": "Prov1794848727283-espgd, Qa (cmwjilap4001a5794gwxrn6bn)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjilb1t002g57zgc9r6caas",
+      "label": "Prov1794848727728-cnjkf, Ready (cmwjilb1t002g57zgc9r6caas)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjimbfi003157zgbnio61a6",
+      "label": "Prov1794848774892-n7rck, Ready (cmwjimbfi003157zgbnio61a6)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjin7md004q57ogtl48vpvo",
+      "label": "Prov1794848810226-9hfb8, Sub NPI 8488182608 (cmwjin7md004q57ogtl48vpvo)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848810226-9hfb8 (cmwjin6zl004p57oguvkmp83l) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjinsbp003k57zg6b8icnw5",
+      "label": "Prov1794848843457-nuljw, Ready (cmwjinsbp003k57zg6b8icnw5)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjiolns006157ogzgrd9fjg",
+      "label": "Prov1794848875973-6mnes, Sub NPI 8488831112 (cmwjiolns006157ogzgrd9fjg)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848875973-6mnes (cmwjiol24006057og882iwgo5) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjipvee007a57ogxutjb0ld",
+      "label": "Prov1794848934875-lu62j, Sub NPI 8489422276 (cmwjipvee007a57ogxutjb0ld)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848934875-lu62j (cmwjipun2007957ogdysgdbmo) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjir14e008f57ogv17t1yuo",
+      "label": "Prov1794848988898-hi5xz, Sub NPI 8489964614 (cmwjir14e008f57ogv17t1yuo)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794848988898-hi5xz (cmwjir0hg008e57ogypylwgg7) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjirww2009e57ogwo8by7gw",
+      "label": "Prov1794849030268-cdrgn, Sub NPI 8490376334 (cmwjirww2009e57ogwo8by7gw)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_LOCATION_NO_PRACTICE",
+      "notes": "Linked facility Fac 1794849030268-cdrgn (cmwjirw9g009d57ogf3qahoun) has no practiceId yet"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm1oki000g571g5fx3e6g6",
+      "label": "Prov1794854523092-tmhv, Shared (cmwjm1oki000g571g5fx3e6g6)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm20bp001c571g8rdqlkrh",
+      "label": "Prov1794854539932-ic3m, Shared (cmwjm20bp001c571g8rdqlkrh)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm2c2h0028571gdczit29a",
+      "label": "Prov1794854554970-btmb, Shared (cmwjm2c2h0028571gdczit29a)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm2ov80034571g41t3ju5c",
+      "label": "Prov1794854571117-b44k, Shared (cmwjm2ov80034571g41t3ju5c)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm359w0040571gbmepj3sg",
+      "label": "Prov1794854592874-uutw, Shared (cmwjm359w0040571gbmepj3sg)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm3n8y004w571gy4y6c4iv",
+      "label": "Prov1794854615992-iu5h, Shared (cmwjm3n8y004w571gy4y6c4iv)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm3ynp005s571gksoxr9u7",
+      "label": "Prov1794854630928-lkwj, Shared (cmwjm3ynp005s571gksoxr9u7)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm4qu3000g57kocgsvnml1",
+      "label": "Prov1794854665048-snkn, Shared (cmwjm4qu3000g57kocgsvnml1)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm56f7001c57koieemt9bg",
+      "label": "Prov1794854684408-hn3r, Shared (cmwjm56f7001c57koieemt9bg)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm5k5w002857ko1q71cga0",
+      "label": "Prov1794854704928-nup3, Shared (cmwjm5k5w002857ko1q71cga0)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm5x05003457kosyew2a3q",
+      "label": "Prov1794854721817-hvn0, Shared (cmwjm5x05003457kosyew2a3q)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm6ekv004057koy1szvzfj",
+      "label": "Prov1794854744164-bdkt, Shared (cmwjm6ekv004057koy1szvzfj)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm7159004w57ko3janppu3",
+      "label": "Prov1794854773336-sy89, Shared (cmwjm7159004w57ko3janppu3)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjm7d3k005s57ko59cucv9t",
+      "label": "Prov1794854789169-9j2g, Shared (cmwjm7d3k005s57ko59cucv9t)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjika0n001b57y8t8lmx632",
+      "label": "Provider, Pat NPI 1234567893 (cmwjika0n001b57y8t8lmx632)",
+      "from": {
+        "locationId": null
+      },
+      "decision": "MANUAL_REVIEW_PROVIDER_NO_AFFILIATION",
+      "notes": "No ProviderFacility or ProviderPractice affiliations"
+    }
+  ],
+  "alreadyMapped": [
+    {
+      "entity": "Provider",
+      "id": "seed-provider-03",
+      "label": "Behavioral, Demo NPI 1777777003 (seed-provider-03)",
+      "from": {
+        "locationId": "seed-facility-03"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "seed-facility-03",
+        "practiceId": "seed-practice-03"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "seed-provider-04",
+      "label": "Cardiology, Demo NPI 1777777004 (seed-provider-04)",
+      "from": {
+        "locationId": "seed-facility-04"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "seed-facility-04",
+        "practiceId": "seed-practice-04"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "seed-provider-01",
+      "label": "Family, Demo NPI 1777777001 (seed-provider-01)",
+      "from": {
+        "locationId": "seed-facility-01"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "seed-facility-01",
+        "practiceId": "seed-practice-01"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "seed-provider-02",
+      "label": "Primary, Demo NPI 1777777002 (seed-provider-02)",
+      "from": {
+        "locationId": "seed-facility-02"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "seed-facility-02",
+        "practiceId": "seed-practice-02"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjihfr9000c57n8w1t9t8su",
+      "label": "Prov1794848541311-hikj3, Enr (cmwjihfr9000c57n8w1t9t8su)",
+      "from": {
+        "locationId": "cmwjihekk000957n888hobena"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "cmwjihekk000957n888hobena",
+        "practiceId": "cmwjihds2000757n8dwx6vjri"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjij4qf002757n8t8gvg7j6",
+      "label": "Prov1794848622762-g7jjc, Enr (cmwjij4qf002757n8t8gvg7j6)",
+      "from": {
+        "locationId": "cmwjij3lq002457n84bnvss6u"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "cmwjij3lq002457n84bnvss6u",
+        "practiceId": "cmwjij31a002257n87olb1ksx"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "cmwjijpvl003257n81142zh4e",
+      "label": "Prov1794848649999-hbrva, Enr (cmwjijpvl003257n81142zh4e)",
+      "from": {
+        "locationId": "cmwjijoqf002z57n83sr9vfax"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "cmwjijoqf002z57n83sr9vfax",
+        "practiceId": "cmwjijo63002x57n8kxzrlw1y"
+      }
+    },
+    {
+      "entity": "Provider",
+      "id": "seed-provider-05",
+      "label": "Specialty, Demo NPI 1777777005 (seed-provider-05)",
+      "from": {
+        "locationId": "seed-facility-05"
+      },
+      "decision": "ALREADY_MAPPED",
+      "to": {
+        "locationId": "seed-facility-05",
+        "practiceId": "seed-practice-05"
+      }
+    }
+  ],
+  "errors": [],
+  "blockers": [
+    "13 Facility/Location rows still missing practiceId — NOT NULL constraint deferred",
+    "56 Provider rows still missing locationId — NOT NULL constraint deferred"
+  ],
+  "after": {
+    "practices": 8,
+    "facilities": 21,
+    "facilitiesMissingPractice": 13,
+    "providers": 64,
+    "providersMissingLocation": 56,
+    "providerFacility": 18,
+    "providerPractice": 5
+  },
+  "finishedAt": "2026-12-09T19:47:46.983Z"
+}

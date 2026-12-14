@@ -198,13 +198,13 @@ export async function ensureDefaultPoliciesForTenant(tenantId: string) {
 }
 
 export async function listPolicies(input: {
-  tenantId: string;
+  tenantId?: string | null;
   kind?: AutomationPolicyKind;
   organizationId?: string;
 }) {
   return prisma.automationPolicy.findMany({
     where: {
-      tenantId: input.tenantId,
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       ...(input.kind ? { kind: input.kind } : {}),
       ...(input.organizationId ? { organizationId: input.organizationId } : {})
     },
@@ -213,7 +213,7 @@ export async function listPolicies(input: {
 }
 
 export async function upsertPolicy(input: {
-  tenantId: string;
+  tenantId: string | null;
   actorRole: Role;
   id?: string;
   organizationId?: string | null;
@@ -228,9 +228,12 @@ export async function upsertPolicy(input: {
   const config = validatePolicyConfig(input.kind, input.config);
   if (input.organizationId) {
     const org = await prisma.organization.findFirst({
-      where: { id: input.organizationId, tenantId: input.tenantId }
+      where: {
+        id: input.organizationId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {})
+      }
     });
-    if (!org) deny('Organization not found in tenant', 404);
+    if (!org) deny('Organization not found', 404);
   }
   if (input.payerId) {
     const payer = await prisma.payer.findUnique({ where: { id: input.payerId } });
@@ -239,7 +242,7 @@ export async function upsertPolicy(input: {
 
   if (input.id) {
     const existing = await prisma.automationPolicy.findFirst({
-      where: { id: input.id, tenantId: input.tenantId }
+      where: { id: input.id, ...(input.tenantId ? { tenantId: input.tenantId } : {}) }
     });
     if (!existing) deny('Policy not found', 404);
     return prisma.automationPolicy.update({

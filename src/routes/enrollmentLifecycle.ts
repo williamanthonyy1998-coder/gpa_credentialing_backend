@@ -3,7 +3,7 @@ import { EnrollmentStatus, Priority, Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { assertEnrollmentAccessFromReq } from '../services/enrollmentAccess';
 import {
   computeEnrollmentAttention,
@@ -31,13 +31,36 @@ function audienceFor(req: AuthRequest) {
   return 'gpa' as const;
 }
 
+/**
+ * Lifecycle services are still tenant-keyed. Under GLOBAL_ADMIN (no X-Tenant-Id),
+ * inherit the enrollment's own tenantId — never invent a fake client.
+ */
+async function resolveLifecycleTenantId(req: AuthRequest, enrollmentId: string): Promise<string> {
+  if (req.tenantContext?.tenantId) return req.tenantContext.tenantId;
+  const row = await prisma.enrollmentApplication.findUnique({
+    where: { id: enrollmentId },
+    select: { tenantId: true }
+  });
+  if (!row) {
+    const err: any = new Error('Enrollment not found');
+    err.status = 404;
+    throw err;
+  }
+  if (!row.tenantId) {
+    const err: any = new Error('Enrollment is missing tenant ownership for lifecycle actions');
+    err.status = 400;
+    throw err;
+  }
+  return row.tenantId;
+}
+
 router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Enrollment dashboard is not available to external providers' });
     }
-    const data = await getEnrollmentDashboardCounts(req.tenantContext!.tenantId!);
+    const data = await getEnrollmentDashboardCounts(req.tenantContext?.tenantId || null);
     res.json(data);
   } catch (e: any) {
     if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
@@ -47,7 +70,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunct
 
 router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const rows = await prisma.statusHistory.findMany({
       where: { enrollmentId: req.params.id },
@@ -63,10 +86,10 @@ router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFun
 
 router.post('/:id/prepare', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const row = await startPreparation(
-      req.tenantContext!.tenantId!,
+      (await resolveLifecycleTenantId(req, req.params.id)),
       req.params.id,
       req.user!.id,
       req.user!.role
@@ -81,10 +104,10 @@ router.post('/:id/prepare', async (req: AuthRequest, res: Response, next: NextFu
 
 router.post('/:id/ready', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const row = await markReadyForSubmission(
-      req.tenantContext!.tenantId!,
+      (await resolveLifecycleTenantId(req, req.params.id)),
       req.params.id,
       req.user!.id,
       req.user!.role
@@ -99,7 +122,7 @@ router.post('/:id/ready', async (req: AuthRequest, res: Response, next: NextFunc
 
 router.post('/:id/submit', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       submittedAt: z.coerce.date().optional().nullable(),
@@ -108,7 +131,7 @@ router.post('/:id/submit', async (req: AuthRequest, res: Response, next: NextFun
       notes: z.string().max(4000).optional().nullable()
     }).parse(req.body || {});
     const row = await recordSubmission({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -128,7 +151,7 @@ router.post('/:id/submit', async (req: AuthRequest, res: Response, next: NextFun
 
 router.post('/:id/acknowledge', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       acknowledgedAt: z.coerce.date().optional().nullable(),
@@ -137,7 +160,7 @@ router.post('/:id/acknowledge', async (req: AuthRequest, res: Response, next: Ne
       notes: z.string().max(4000).optional().nullable()
     }).parse(req.body || {});
     const row = await recordAcknowledgment({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -153,11 +176,11 @@ router.post('/:id/acknowledge', async (req: AuthRequest, res: Response, next: Ne
 
 router.post('/:id/payer-review', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({ notes: z.string().max(4000).optional().nullable() }).parse(req.body || {});
     const row = await startPayerReview(
-      req.tenantContext!.tenantId!,
+      (await resolveLifecycleTenantId(req, req.params.id)),
       req.params.id,
       req.user!.id,
       req.user!.role,
@@ -173,14 +196,14 @@ router.post('/:id/payer-review', async (req: AuthRequest, res: Response, next: N
 
 router.post('/:id/request-information', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       reason: z.string().min(1).max(4000),
       nextFollowUpAt: z.coerce.date().optional().nullable()
     }).parse(req.body || {});
     const row = await requestAdditionalInformation({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -196,7 +219,7 @@ router.post('/:id/request-information', async (req: AuthRequest, res: Response, 
 
 router.post('/:id/approve', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       decisionAt: z.coerce.date().optional().nullable(),
@@ -206,7 +229,7 @@ router.post('/:id/approve', async (req: AuthRequest, res: Response, next: NextFu
       payerEnrollmentId: z.string().max(200).optional().nullable()
     }).parse(req.body || {});
     const row = await recordApproval({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -225,7 +248,7 @@ router.post('/:id/approve', async (req: AuthRequest, res: Response, next: NextFu
 
 router.post('/:id/effective', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       effectiveAt: z.coerce.date(),
@@ -234,7 +257,7 @@ router.post('/:id/effective', async (req: AuthRequest, res: Response, next: Next
       revalidationAt: z.coerce.date().optional().nullable()
     }).parse(req.body || {});
     const row = await recordEffective({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -253,7 +276,7 @@ router.post('/:id/effective', async (req: AuthRequest, res: Response, next: Next
 
 router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       reason: z.string().min(1).max(4000),
@@ -261,7 +284,7 @@ router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFun
       decisionAt: z.coerce.date().optional().nullable()
     }).parse(req.body || {});
     const row = await recordRejection({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -277,7 +300,7 @@ router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFun
 
 router.post('/:id/terminate', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       reason: z.string().min(1).max(4000),
@@ -285,7 +308,7 @@ router.post('/:id/terminate', async (req: AuthRequest, res: Response, next: Next
       evidenceDocumentId: z.string().optional().nullable()
     }).parse(req.body || {});
     const row = await recordTermination({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -301,7 +324,7 @@ router.post('/:id/terminate', async (req: AuthRequest, res: Response, next: Next
 
 router.post('/:id/follow-ups', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const body = z.object({
       dueAt: z.coerce.date(),
@@ -310,7 +333,7 @@ router.post('/:id/follow-ups', async (req: AuthRequest, res: Response, next: Nex
       assignedToId: z.string().optional().nullable()
     }).parse(req.body || {});
     const task = await createEnrollmentFollowUp({
-      tenantId: req.tenantContext!.tenantId!,
+      tenantId: (await resolveLifecycleTenantId(req, req.params.id)),
       enrollmentId: req.params.id,
       actorId: req.user!.id,
       role: req.user!.role,
@@ -329,7 +352,7 @@ router.post('/:id/follow-ups', async (req: AuthRequest, res: Response, next: Nex
 
 router.get('/:id/attention', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const row = await prisma.enrollmentApplication.findUnique({ where: { id: req.params.id } });
     if (!row) return res.status(404).json({ error: 'Enrollment not found' });

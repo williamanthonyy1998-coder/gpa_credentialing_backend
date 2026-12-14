@@ -18,7 +18,7 @@ function redactError(msg?: string | null) {
 }
 
 export async function getAutomationOpsVisibility(input: {
-  tenantId: string;
+  tenantId: string | null;
   organizationId?: string;
   jobType?: string;
   status?: string;
@@ -29,7 +29,9 @@ export async function getAutomationOpsVisibility(input: {
   const intervalMs = automationSchedulerIntervalMs();
 
   const runWhere: any = {
-    OR: [{ tenantId: input.tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }]
+    ...(input.tenantId
+      ? { OR: [{ tenantId: input.tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }] }
+      : {})
   };
   if (input.jobType) runWhere.jobType = input.jobType;
   if (input.status) runWhere.status = input.status;
@@ -53,7 +55,9 @@ export async function getAutomationOpsVisibility(input: {
     slaCount
   ] = await Promise.all([
     prisma.automationJobRun.findFirst({
-      where: { OR: [{ tenantId: input.tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }] },
+      where: input.tenantId
+        ? { OR: [{ tenantId: input.tenantId }, { jobType: 'GLOBAL_AUTOMATION_TICK' }] }
+        : {},
       orderBy: { startedAt: 'desc' }
     }),
     prisma.automationJobRun.count({
@@ -94,7 +98,7 @@ export async function getAutomationOpsVisibility(input: {
     }),
     prisma.task.count({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         source: 'ENROLLMENT_FOLLOWUP',
         ...(input.organizationId ? { organizationId: input.organizationId } : {}),
         createdAt: { gte: new Date(Date.now() - 7 * 86400000) }
@@ -102,21 +106,21 @@ export async function getAutomationOpsVisibility(input: {
     }),
     prisma.escalationRecord.count({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         ...(input.organizationId ? { organizationId: input.organizationId } : {}),
         createdAt: { gte: new Date(Date.now() - 7 * 86400000) }
       }
     }),
     prisma.automationAlert.count({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         ...(input.organizationId ? { organizationId: input.organizationId } : {}),
         createdAt: { gte: new Date(Date.now() - 7 * 86400000) }
       }
     }),
     prisma.workflowSlaRecord.count({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         ...(input.organizationId ? { organizationId: input.organizationId } : {}),
         updatedAt: { gte: new Date(Date.now() - 7 * 86400000) }
       }

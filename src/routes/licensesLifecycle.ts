@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { prisma } from '../lib/prisma';
 import {
   archiveLicense,
@@ -65,13 +65,13 @@ async function resolveProviderOwnership(req: AuthRequest, providerId: string) {
     }
     return intake.tenantId;
   }
-  requireTenantContext(req.tenantContext);
-  return req.tenantContext!.tenantId!;
+  requireTenantContextOrPlatformScope(req.tenantContext);
+  return req.tenantContext!.tenantId;
 }
 
 router.get('/expiration-summary', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const summary = await getLicenseExpirationSummary(req.tenantContext!.tenantId!, {
       providerId: typeof req.query.providerId === 'string' ? req.query.providerId : undefined,
       licenseTypeId: typeof req.query.licenseTypeId === 'string' ? req.query.licenseTypeId : undefined,
@@ -157,7 +157,7 @@ router.post('/providers/:providerId', async (req: AuthRequest, res: Response, ne
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     assertCanWrite(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       const before = await prisma.license.findUnique({ where: { id: req.params.id } });
       if (!before) return res.status(404).json({ error: 'License not found' });
@@ -195,13 +195,13 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 router.post('/:id/submit', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     assertCanWrite(req);
-    let tenantId: string;
+    let tenantId: string | null;
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       const before = await prisma.license.findUnique({ where: { id: req.params.id } });
       if (!before) return res.status(404).json({ error: 'License not found' });
       tenantId = await resolveProviderOwnership(req, before.providerId);
     } else {
-      requireTenantContext(req.tenantContext);
+      requireTenantContextOrPlatformScope(req.tenantContext);
       tenantId = req.tenantContext!.tenantId!;
     }
     const row = await submitLicenseForReview(tenantId, req.params.id, req.user!.id);
@@ -220,7 +220,7 @@ router.post('/:id/verify', async (req: AuthRequest, res: Response, next: NextFun
     if (!canVerifyLicense(req.user!.role)) {
       return res.status(403).json({ error: 'Only authorized reviewers can verify licenses' });
     }
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       reviewerNotes: z.string().max(4000).optional().nullable(),
       verificationSource: z.string().optional().nullable(),
@@ -249,7 +249,7 @@ router.post('/:id/reject', async (req: AuthRequest, res: Response, next: NextFun
     if (!canReviewLicense(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       reason: z.string().min(2),
       reviewerNotes: z.string().optional().nullable()
@@ -274,7 +274,7 @@ router.post('/:id/request-correction', async (req: AuthRequest, res: Response, n
     if (!canReviewLicense(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({ comments: z.string().min(2) }).parse(req.body || {});
     const row = await requestLicenseCorrection(
       req.tenantContext!.tenantId!,
@@ -295,7 +295,7 @@ router.post('/:id/request-correction', async (req: AuthRequest, res: Response, n
 router.post('/:id/renew', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     assertCanWrite(req);
-    let tenantId: string;
+    let tenantId: string | null;
     let audience = audienceFor(req);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       const before = await prisma.license.findUnique({ where: { id: req.params.id } });
@@ -303,7 +303,7 @@ router.post('/:id/renew', async (req: AuthRequest, res: Response, next: NextFunc
       tenantId = await resolveProviderOwnership(req, before.providerId);
       audience = 'provider';
     } else {
-      requireTenantContext(req.tenantContext);
+      requireTenantContextOrPlatformScope(req.tenantContext);
       tenantId = req.tenantContext!.tenantId!;
     }
     const row = await renewLicense({
@@ -330,7 +330,7 @@ router.post('/:id/archive', async (req: AuthRequest, res: Response, next: NextFu
       return res.status(403).json({ error: 'Providers cannot archive licenses' });
     }
     assertCanWrite(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await archiveLicense(req.tenantContext!.tenantId!, req.params.id, req.user!.id);
     await audit(req, 'LICENSE_ARCHIVE', 'licenses', req.params.id, undefined, {});
     res.json(row);
@@ -342,7 +342,7 @@ router.post('/:id/archive', async (req: AuthRequest, res: Response, next: NextFu
 
 router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     res.json(await getLicenseHistory(req.tenantContext!.tenantId!, req.params.id));
   } catch (e: any) {
     if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
@@ -352,7 +352,7 @@ router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFun
 
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const lic = await assertLicenseInTenant(req.tenantContext!.tenantId!, req.params.id);
     const full = await prisma.license.findUnique({
       where: { id: lic.id },

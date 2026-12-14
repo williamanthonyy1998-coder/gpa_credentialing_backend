@@ -719,7 +719,8 @@ export async function runGlobalAutomationTick(triggeredBy = 'SYSTEM') {
   });
 }
 
-export async function getAutomationDashboard(tenantId: string, opts?: { userId?: string; organizationId?: string }) {
+export async function getAutomationDashboard(tenantId: string | null, opts?: { userId?: string; organizationId?: string }) {
+  const scope = tenantId ? { tenantId } : {};
   const now = new Date();
   const startToday = startOfUtcDay(now);
   const endToday = addDays(startToday, 1);
@@ -741,7 +742,7 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
   ] = await Promise.all([
     prisma.task.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgFilter,
         source: ENROLLMENT_FOLLOWUP_SOURCE,
         status: { in: OPEN_TASK },
@@ -750,7 +751,7 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
     }),
     prisma.task.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgFilter,
         source: ENROLLMENT_FOLLOWUP_SOURCE,
         status: { in: OPEN_TASK },
@@ -759,7 +760,7 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
     }),
     prisma.task.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgFilter,
         source: ENROLLMENT_FOLLOWUP_SOURCE,
         status: { in: OPEN_TASK },
@@ -767,14 +768,14 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
       }
     }),
     prisma.workflowSlaRecord.count({
-      where: { tenantId, ...orgFilter, slaStatus: WorkflowSlaStatus.AT_RISK }
+      where: { ...scope, ...orgFilter, slaStatus: WorkflowSlaStatus.AT_RISK }
     }),
     prisma.workflowSlaRecord.count({
-      where: { tenantId, ...orgFilter, slaStatus: WorkflowSlaStatus.OVERDUE }
+      where: { ...scope, ...orgFilter, slaStatus: WorkflowSlaStatus.OVERDUE }
     }),
     prisma.automationAlert.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgFilter,
         status: { in: ['PENDING', 'SENT'] },
         thresholdKey: { not: 'EXPIRED' },
@@ -782,36 +783,36 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
       }
     }),
     prisma.automationAlert.count({
-      where: { tenantId, ...orgFilter, thresholdKey: 'EXPIRED', status: { in: ['PENDING', 'SENT'] } }
+      where: { ...scope, ...orgFilter, thresholdKey: 'EXPIRED', status: { in: ['PENDING', 'SENT'] } }
     }),
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         status: { in: ['NOT_STARTED', 'UPCOMING', 'PREPARING', 'READY_FOR_INTERNAL_REVIEW', 'SUBMITTED', 'ACKNOWLEDGED', 'ADDITIONAL_INFORMATION_REQUIRED', 'OVERDUE'] },
         dueDate: { lte: addDays(now, 90) }
       }
     }),
     prisma.escalationRecord.count({
-      where: { tenantId, ...orgFilter, status: { in: ['OPEN', 'ACKNOWLEDGED'] } }
+      where: { ...scope, ...orgFilter, status: { in: ['OPEN', 'ACKNOWLEDGED'] } }
     }),
     prisma.task.count({
       where: {
-        tenantId,
+        ...scope,
         ...orgFilter,
         status: { in: OPEN_TASK },
         dueAt: { lt: now },
         ...(opts?.userId ? { assignedToId: opts.userId } : {})
       }
     }),
-    prisma.workflowSlaRecord.count({ where: { tenantId, ...orgFilter } }),
+    prisma.workflowSlaRecord.count({ where: { ...scope, ...orgFilter } }),
     prisma.workflowSlaRecord.count({
-      where: { tenantId, ...orgFilter, slaStatus: WorkflowSlaStatus.COMPLETED }
+      where: { ...scope, ...orgFilter, slaStatus: WorkflowSlaStatus.COMPLETED }
     })
   ]);
 
   const withinOrCompleted = await prisma.workflowSlaRecord.count({
     where: {
-      tenantId,
+      ...scope,
       ...orgFilter,
       slaStatus: { in: [WorkflowSlaStatus.WITHIN_SLA, WorkflowSlaStatus.COMPLETED, WorkflowSlaStatus.DUE_SOON] }
     }
@@ -820,7 +821,7 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
 
   const turnaround = await prisma.workflowSlaRecord.aggregate({
     where: {
-      tenantId,
+      ...scope,
       ...orgFilter,
       slaStatus: WorkflowSlaStatus.COMPLETED,
       elapsedDays: { not: null }
@@ -848,7 +849,7 @@ export async function getAutomationDashboard(tenantId: string, opts?: { userId?:
 }
 
 export async function reassignTask(input: {
-  tenantId: string;
+  tenantId: string | null;
   taskId: string;
   toUserId: string;
   actorId: string;
@@ -860,7 +861,9 @@ export async function reassignTask(input: {
     err.status = 403;
     throw err;
   }
-  const task = await prisma.task.findFirst({ where: { id: input.taskId, tenantId: input.tenantId } });
+  const task = await prisma.task.findFirst({
+    where: { id: input.taskId, ...(input.tenantId ? { tenantId: input.tenantId } : {}) }
+  });
   if (!task) {
     const err: any = new Error('Task not found');
     err.status = 404;
@@ -873,9 +876,12 @@ export async function reassignTask(input: {
     throw err;
   }
   // HR assignment alone is not ACL — require tenant membership for staff roles (or same org ACL for clients is N/A here).
-  const membership = await prisma.tenantMembership.findFirst({
-    where: { tenantId: input.tenantId, userId: user.id, status: 'ACTIVE' }
-  });
+  const membershipTenantId = input.tenantId || task.tenantId;
+  const membership = membershipTenantId
+    ? await prisma.tenantMembership.findFirst({
+        where: { tenantId: membershipTenantId, userId: user.id, status: 'ACTIVE' }
+      })
+    : null;
   if (!membership && user.role === Role.CLIENT_USER) {
     const err: any = new Error('Cannot assign task to unauthorized user');
     err.status = 403;
@@ -907,8 +913,9 @@ export async function reassignTask(input: {
       reason: input.reason || 'MANUAL_REASSIGN'
     }
   });
-  await deliverAutomationNotification({
-    tenantId: input.tenantId,
+  const notifyTenantId = input.tenantId || task.tenantId;
+  if (notifyTenantId) await deliverAutomationNotification({
+    tenantId: notifyTenantId,
     userId: user.id,
     title: `Task assigned: ${task.title}`.slice(0, 120),
     body: 'A task was assigned to you.',

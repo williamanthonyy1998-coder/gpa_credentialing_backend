@@ -5,9 +5,10 @@ import { AuthRequest } from '../middleware/auth';
 import { getAuthorizedOrganizationIds } from '../services/orgAccess';
 import {
   andWhere,
+  hasGlobalPlatformScope,
   listWhereForResource,
   providerInTenantWhere,
-  requireTenantContext
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 import { isPlatformAdmin } from '../services/tenants';
 
@@ -16,29 +17,48 @@ const insensitive = Prisma.QueryMode.insensitive;
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
+    const globalScope = hasGlobalPlatformScope(req.tenantContext) && !req.tenantContext!.tenantId;
     const tenantId = req.tenantContext!.tenantId;
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.json({ q, results: [] });
     const take = Math.min(10, Math.max(1, Number(req.query.limit) || 5));
-    const orgIds = await getAuthorizedOrganizationIds(req.user!.id, req.user!.role, req.tenantContext);
-    const orgInTenant = orgIds.length ? { id: { in: orgIds } } : { tenantId };
-    const practiceScope = andWhere(listWhereForResource('practices', tenantId)!, orgIds.length ? { organizationId: { in: orgIds } } : {});
-    const facilityScope = andWhere(listWhereForResource('facilities', tenantId)!, orgIds.length ? {
-      OR: [
-        { organizationId: { in: orgIds } },
-        { practice: { is: { organizationId: { in: orgIds } } } }
-      ]
-    } : {});
-    const enrollmentScope = andWhere(listWhereForResource('enrollments', tenantId)!, orgIds.length ? {
-      OR: [
-        { organizationId: { in: orgIds } },
-        { practice: { is: { organizationId: { in: orgIds } } } }
-      ]
-    } : {});
-    const caseScope = listWhereForResource('cases', tenantId)!;
-    const taskScope = andWhere(listWhereForResource('tasks', tenantId)!, orgIds.length ? { organizationId: { in: orgIds } } : {});
-    const providerScope = providerInTenantWhere(tenantId);
+    const orgIds = globalScope
+      ? await getAuthorizedOrganizationIds(req.user!.id, req.user!.role, req.tenantContext)
+      : await getAuthorizedOrganizationIds(req.user!.id, req.user!.role, req.tenantContext);
+
+    const orgInTenant = globalScope
+      ? (orgIds.length ? { id: { in: orgIds } } : {})
+      : (orgIds.length ? { id: { in: orgIds } } : { tenantId });
+    const practiceScope = globalScope
+      ? (orgIds.length ? { organizationId: { in: orgIds } } : {})
+      : andWhere(listWhereForResource('practices', tenantId!)!, orgIds.length ? { organizationId: { in: orgIds } } : {});
+    const facilityScope = globalScope
+      ? (orgIds.length ? { OR: [{ organizationId: { in: orgIds } }, { practice: { is: { organizationId: { in: orgIds } } } }] } : {})
+      : andWhere(listWhereForResource('facilities', tenantId!)!, orgIds.length ? {
+        OR: [
+          { organizationId: { in: orgIds } },
+          { practice: { is: { organizationId: { in: orgIds } } } }
+        ]
+      } : {});
+    const enrollmentScope = globalScope
+      ? (orgIds.length ? {
+        OR: [
+          { organizationId: { in: orgIds } },
+          { practice: { is: { organizationId: { in: orgIds } } } }
+        ]
+      } : {})
+      : andWhere(listWhereForResource('enrollments', tenantId!)!, orgIds.length ? {
+        OR: [
+          { organizationId: { in: orgIds } },
+          { practice: { is: { organizationId: { in: orgIds } } } }
+        ]
+      } : {});
+    const caseScope = globalScope ? {} : listWhereForResource('cases', tenantId!)!;
+    const taskScope = globalScope
+      ? (orgIds.length ? { organizationId: { in: orgIds } } : {})
+      : andWhere(listWhereForResource('tasks', tenantId!)!, orgIds.length ? { organizationId: { in: orgIds } } : {});
+    const providerScope = globalScope ? {} : providerInTenantWhere(tenantId!);
 
     const includeEmployees = isPlatformAdmin(req.user!.role) && req.tenantContext!.platformAccess;
 

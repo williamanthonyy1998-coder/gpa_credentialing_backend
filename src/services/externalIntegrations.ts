@@ -173,7 +173,7 @@ export async function ensurePlatformIntegrationCatalog() {
 }
 
 export async function listIntegrations(input: {
-  tenantId: string;
+  tenantId: string | null;
   role: Role;
   audience: 'gpa' | 'client' | 'provider';
   includePlatform?: boolean;
@@ -181,29 +181,33 @@ export async function listIntegrations(input: {
   if (!canViewIntegrations(input.role)) deny('Insufficient permissions', 403);
   await ensurePlatformIntegrationCatalog();
   const rows = await prisma.externalIntegration.findMany({
-    where: {
-      OR: [
-        { tenantId: input.tenantId },
-        ...(input.includePlatform !== false ? [{ tenantId: null as any }] : [])
-      ]
-    },
+    where: input.tenantId
+      ? {
+          OR: [
+            { tenantId: input.tenantId },
+            ...(input.includePlatform !== false ? [{ tenantId: null as any }] : [])
+          ]
+        }
+      : {},
     orderBy: [{ integrationType: 'asc' }, { displayName: 'asc' }]
   });
   return rows.map((r) => sanitizeIntegration(r, input.audience));
 }
 
 export async function getIntegration(input: {
-  tenantId: string;
+  tenantId: string | null;
   integrationId: string;
   role: Role;
   audience: 'gpa' | 'client' | 'provider';
 }) {
   if (!canViewIntegrations(input.role)) deny('Insufficient permissions', 403);
   const row = await prisma.externalIntegration.findFirst({
-    where: {
-      id: input.integrationId,
-      OR: [{ tenantId: input.tenantId }, { tenantId: null }]
-    }
+    where: input.tenantId
+      ? {
+          id: input.integrationId,
+          OR: [{ tenantId: input.tenantId }, { tenantId: null }]
+        }
+      : { id: input.integrationId }
   });
   if (!row) deny('Integration not found', 404);
   return sanitizeIntegration(row, input.audience);
@@ -221,7 +225,7 @@ async function loadTenantScopedIntegration(tenantId: string, integrationId: stri
 }
 
 export async function createTenantIntegration(input: {
-  tenantId: string;
+  tenantId: string | null;
   actorId: string;
   role: Role;
   integrationType: ExternalIntegrationType;
@@ -547,14 +551,21 @@ export async function assertActiveProviderAuthorization(input: {
 }
 
 export async function listProviderAuthorizations(input: {
-  tenantId: string;
+  tenantId: string | null;
   providerId: string;
   role: Role;
 }) {
   if (!canViewIntegrations(input.role)) deny('Insufficient permissions', 403);
-  await assertProviderInTenant(input.tenantId, input.providerId);
+  if (input.tenantId) await assertProviderInTenant(input.tenantId, input.providerId);
+  else {
+    const provider = await prisma.provider.findUnique({ where: { id: input.providerId }, select: { id: true } });
+    if (!provider) deny('Provider not found', 404);
+  }
   const rows = await prisma.providerIntegrationAuthorization.findMany({
-    where: { tenantId: input.tenantId, providerId: input.providerId },
+    where: {
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
+      providerId: input.providerId
+    },
     orderBy: { createdAt: 'desc' },
     include: {
       integration: { select: { id: true, displayName: true, integrationType: true, status: true } },

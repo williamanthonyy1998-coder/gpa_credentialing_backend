@@ -3,7 +3,7 @@ import { RevalidationDueDateSource, Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { getOrgRestrictionIds } from '../services/orgAccess';
 import {
   assertEnrollmentAccessFromReq,
@@ -42,7 +42,7 @@ function audienceFor(req: AuthRequest) {
 
 enrollmentRouter.get('/revalidations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     const items = await listEnrollmentRevalidations(req.tenantContext!.tenantId!, req.params.id);
     const audience = audienceFor(req);
@@ -55,7 +55,7 @@ enrollmentRouter.get('/revalidations', async (req: AuthRequest, res: Response, n
 
 enrollmentRouter.post('/revalidations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertEnrollmentAccessFromReq(req);
     if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Only GPA staff may create revalidations' });
@@ -92,7 +92,7 @@ enrollmentRouter.post('/revalidations', async (req: AuthRequest, res: Response, 
 
 rootRouter.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Not available to external providers' });
     }
@@ -107,7 +107,7 @@ rootRouter.get('/dashboard', async (req: AuthRequest, res: Response, next: NextF
 
 rootRouter.get('/worklist', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Not available to external providers' });
     }
@@ -140,7 +140,7 @@ rootRouter.get('/worklist', async (req: AuthRequest, res: Response, next: NextFu
 
 rootRouter.post('/evaluate-overdue', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canManageRevalidation(req.user!.role)) {
       return res.status(403).json({ error: 'Only GPA staff may evaluate overdue revalidations' });
     }
@@ -155,7 +155,7 @@ rootRouter.post('/evaluate-overdue', async (req: AuthRequest, res: Response, nex
 
 rootRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertRevalidationEnrollmentAccess(
       req.user!.id,
       req.user!.role,
@@ -172,7 +172,7 @@ rootRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunctio
 
 rootRouter.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Revalidation history is available to GPA staff only' });
     }
@@ -193,7 +193,7 @@ rootRouter.get('/:id/history', async (req: AuthRequest, res: Response, next: Nex
 function lifecycle(action: string, handler: (req: AuthRequest) => Promise<any>) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
-      requireTenantContext(req.tenantContext);
+      requireTenantContextOrPlatformScope(req.tenantContext);
       if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
         return res.status(403).json({ error: 'Only GPA staff may change revalidation status' });
       }

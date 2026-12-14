@@ -4,10 +4,13 @@
  */
 import { Role } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
-import { requireTenantContext, TenantAuthContext } from './tenantAccess';
+import {
+  denyNotFound,
+  requireTenantContextOrPlatformScope,
+  TenantAuthContext
+} from './tenantAccess';
 import { assertResourceRecordAccess } from './orgAccess';
 import { prisma } from '../lib/prisma';
-import { denyNotFound } from './tenantAccess';
 
 export async function assertEnrollmentAccess(
   userId: string,
@@ -20,7 +23,7 @@ export async function assertEnrollmentAccess(
 
 /** Convenience for Express handlers under /api/enrollments/:id/... */
 export async function assertEnrollmentAccessFromReq(req: AuthRequest, enrollmentId?: string) {
-  requireTenantContext(req.tenantContext);
+  requireTenantContextOrPlatformScope(req.tenantContext);
   const id = enrollmentId || String(req.params.id || '');
   if (!id) denyNotFound();
   await assertEnrollmentAccess(req.user!.id, req.user!.role, id, req.tenantContext);
@@ -33,7 +36,7 @@ export async function assertRevalidationEnrollmentAccess(
   revalidationId: string,
   tenantCtx?: TenantAuthContext | null
 ) {
-  requireTenantContext(tenantCtx || null);
+  requireTenantContextOrPlatformScope(tenantCtx || null);
   const row = await prisma.enrollmentRevalidation.findUnique({
     where: { id: revalidationId },
     select: { enrollmentId: true, tenantId: true }
@@ -53,7 +56,7 @@ export async function assertIntakeAccess(
 }
 
 export async function assertIntakeAccessFromReq(req: AuthRequest, intakeId?: string) {
-  requireTenantContext(req.tenantContext);
+  requireTenantContextOrPlatformScope(req.tenantContext);
   const id = intakeId || String(req.params.id || '');
   if (!id) denyNotFound();
   await assertIntakeAccess(req.user!.id, req.user!.role, id, req.tenantContext);

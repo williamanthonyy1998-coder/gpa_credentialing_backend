@@ -452,10 +452,11 @@ export async function acceptProviderIntakeInvitation(input: {
   });
 }
 
-export async function listProviderInvitations(tenantId: string, intakeRequestId?: string) {
+export async function listProviderInvitations(tenantId: string | null, intakeRequestId?: string) {
+  const scope = tenantId ? { tenantId } : {};
   await prisma.providerIntakeInvitation.updateMany({
     where: {
-      tenantId,
+      ...scope,
       status: InvitationStatus.PENDING,
       expiresAt: { lte: new Date() },
       ...(intakeRequestId ? { intakeRequestId } : {})
@@ -464,7 +465,7 @@ export async function listProviderInvitations(tenantId: string, intakeRequestId?
   });
   return prisma.providerIntakeInvitation.findMany({
     where: {
-      tenantId,
+      ...scope,
       ...(intakeRequestId ? { intakeRequestId } : {})
     },
     select: inviteSelect(),

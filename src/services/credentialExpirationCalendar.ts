@@ -40,7 +40,7 @@ function endOfWeek(d: Date) {
 }
 
 export async function getCredentialExpirationCalendar(input: {
-  tenantId: string;
+  tenantId: string | null;
   view?: 'month' | 'week' | 'upcoming';
   anchor?: Date;
   organizationId?: string;
@@ -103,7 +103,10 @@ export async function getCredentialExpirationCalendar(input: {
       : Promise.resolve([]),
     enrollmentIds.length
       ? prisma.enrollmentApplication.findMany({
-          where: { id: { in: enrollmentIds }, tenantId: input.tenantId },
+          where: {
+            id: { in: enrollmentIds },
+            ...(input.tenantId ? { tenantId: input.tenantId } : {})
+          },
           select: {
             id: true,
             organizationId: true,
@@ -114,7 +117,7 @@ export async function getCredentialExpirationCalendar(input: {
       : Promise.resolve([]),
     prisma.automationAlert.findMany({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         entityId: { in: recordIds },
         status: { in: ['PENDING', 'SENT', 'ACKNOWLEDGED'] }
       },
@@ -123,7 +126,7 @@ export async function getCredentialExpirationCalendar(input: {
     }),
     prisma.task.findMany({
       where: {
-        tenantId: input.tenantId,
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
         relatedId: { in: recordIds },
         source: 'CREDENTIALING_DEADLINE',
         status: { in: ['OPEN', 'IN_PROGRESS', 'BLOCKED'] }

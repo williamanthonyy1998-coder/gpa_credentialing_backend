@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma';
 import { audit } from '../lib/audit';
 import { AuthRequest } from '../middleware/auth';
 import { createMemoryUpload, persistUploadedDocumentFile } from '../lib/documentObjectStore';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { GENERAL_ALLOWED_MIME } from '../services/fileMagic';
 import {
   ENROLLMENT_ACTIVITY_TYPES,
@@ -421,8 +421,11 @@ router.post('/:id/approval/documents', upload.single('file'), async (req: AuthRe
     }
 
     const enrollment = await loadEnrollmentForAccess(enrollmentIdFrom(req), req.user!.id, req.user!.role, req.tenantContext);
-    requireTenantContext(req.tenantContext);
-    const tenantId = req.tenantContext!.tenantId;
+    requireTenantContextOrPlatformScope(req.tenantContext);
+    const tenantId = req.tenantContext!.tenantId || enrollment.tenantId || null;
+    if (!tenantId) {
+      return res.status(400).json({ error: 'Document is missing tenant ownership for durable storage' });
+    }
     const title = String(req.body?.title || req.file.originalname || 'Approval document').slice(0, 200);
     const docType = String(req.body?.type || 'APPROVAL_LETTER').slice(0, 80);
 

@@ -6,7 +6,7 @@ import {
   Role
 } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { audit } from '../lib/audit';
 import {
   addOrganizationPayer,
@@ -32,7 +32,7 @@ function orgId(req: AuthRequest) {
 }
 
 async function gateRead(req: AuthRequest) {
-  requireTenantContext(req.tenantContext);
+  requireTenantContextOrPlatformScope(req.tenantContext);
   await assertOrgWorkspaceAccess(req.user!.id, req.user!.role, orgId(req), req.tenantContext);
 }
 

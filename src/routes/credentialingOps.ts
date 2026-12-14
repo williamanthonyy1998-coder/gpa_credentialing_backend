@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { prisma } from '../lib/prisma';
 import {
   evaluateCredentialingDeadlines,
@@ -37,7 +37,7 @@ function audienceFor(req: AuthRequest) {
 
 router.get('/deadlines', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     const withinDays = req.query.withinDays ? Number(req.query.withinDays) : 120;
     const includeOverdue = req.query.includeOverdue !== '0';
@@ -55,7 +55,7 @@ router.get('/deadlines', async (req: AuthRequest, res: Response, next: NextFunct
 
 router.post('/deadlines/evaluate', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       windows: z.array(z.number().int().min(0).max(365)).optional()
     }).parse(req.body || {});
@@ -75,7 +75,7 @@ router.post('/deadlines/evaluate', async (req: AuthRequest, res: Response, next:
 
 router.get('/revalidation-worklist', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Not available to external providers' });
     }
@@ -106,7 +106,7 @@ router.get('/revalidation-worklist', async (req: AuthRequest, res: Response, nex
 
 router.get('/renewal-worklist', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.CLIENT_USER || req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Renewal worklist is available to GPA staff only' });
     }
@@ -125,7 +125,7 @@ router.get('/renewal-worklist', async (req: AuthRequest, res: Response, next: Ne
 
 router.get('/ops-dashboard', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     const tenantId = req.tenantContext!.tenantId!;
     const [reval, deadlines] = await Promise.all([
@@ -141,7 +141,7 @@ router.get('/ops-dashboard', async (req: AuthRequest, res: Response, next: NextF
 
 router.get('/reports/enrollments', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     const data = await enrollmentStatusReport(req.tenantContext!.tenantId!, audienceFor(req) === 'gpa' ? 'gpa' : 'client');
     res.json(data);
@@ -153,7 +153,7 @@ router.get('/reports/enrollments', async (req: AuthRequest, res: Response, next:
 
 router.get('/reports/revalidations', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     if (req.user!.role === Role.CLIENT_USER) {
       const data = await revalidationReport(req.tenantContext!.tenantId!);
@@ -177,7 +177,7 @@ router.get('/reports/revalidations', async (req: AuthRequest, res: Response, nex
 
 router.get('/reports/credentials', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     res.json(await credentialsReport(req.tenantContext!.tenantId!));
   } catch (e: any) {
@@ -188,7 +188,7 @@ router.get('/reports/credentials', async (req: AuthRequest, res: Response, next:
 
 router.get('/reports/payer-performance', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canViewReports(req.user!.role)) return res.status(403).json({ error: 'Forbidden' });
     res.json(await payerPerformanceReport(
       req.tenantContext!.tenantId!,
@@ -203,17 +203,17 @@ router.get('/reports/payer-performance', async (req: AuthRequest, res: Response,
 
 router.get('/reports/export.xlsx', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canExportReports(req.user!.role)) {
       return res.status(403).json({ error: 'Export not permitted for this role' });
     }
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.tenantContext!.tenantId! },
-      select: { name: true }
-    });
+    const tenantId = req.tenantContext!.tenantId;
+    const tenant = tenantId
+      ? await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } })
+      : null;
     const buf = await buildExcelReportBuffer({
-      tenantId: req.tenantContext!.tenantId!,
-      tenantName: tenant?.name,
+      tenantId,
+      tenantName: tenant?.name || (tenantId ? undefined : 'All clients'),
       audience: audienceFor(req) === 'gpa' ? 'gpa' : 'client',
       from: req.query.from ? String(req.query.from) : null,
       to: req.query.to ? String(req.query.to) : null
@@ -233,17 +233,17 @@ router.get('/reports/export.xlsx', async (req: AuthRequest, res: Response, next:
 
 router.get('/reports/export.pdf', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canExportReports(req.user!.role)) {
       return res.status(403).json({ error: 'Export not permitted for this role' });
     }
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.tenantContext!.tenantId! },
-      select: { name: true }
-    });
+    const tenantId = req.tenantContext!.tenantId;
+    const tenant = tenantId
+      ? await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } })
+      : null;
     const buf = await buildPdfReportBuffer({
-      tenantId: req.tenantContext!.tenantId!,
-      tenantName: tenant?.name,
+      tenantId,
+      tenantName: tenant?.name || (tenantId ? undefined : 'All clients'),
       audience: audienceFor(req) === 'gpa' ? 'gpa' : 'client',
       from: req.query.from ? String(req.query.from) : null,
       to: req.query.to ? String(req.query.to) : null

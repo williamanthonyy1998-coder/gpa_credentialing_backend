@@ -42,11 +42,11 @@ function avgCalendarDays(pairs: Array<{ start: Date; end: Date }>) {
   return { averageDays: Math.round((total / pairs.length) * 10) / 10, sampleSize: pairs.length };
 }
 
-export async function enrollmentStatusReport(tenantId: string, audience: 'gpa' | 'client') {
+export async function enrollmentStatusReport(tenantId: string | null, audience: 'gpa' | 'client') {
   const counts = await getEnrollmentDashboardCounts(tenantId);
   const byStatus = await prisma.enrollmentApplication.groupBy({
     by: ['status'],
-    where: { tenantId },
+    where: tenantId ? { tenantId } : {},
     _count: { _all: true }
   });
   const map: Record<string, number> = {};
@@ -67,7 +67,8 @@ export async function enrollmentStatusReport(tenantId: string, audience: 'gpa' |
   };
 }
 
-export async function revalidationReport(tenantId: string) {
+export async function revalidationReport(tenantId: string | null) {
+  const scope = tenantId ? { tenantId } : {};
   const dash = await getRevalidationDashboardCounts(tenantId);
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -77,21 +78,21 @@ export async function revalidationReport(tenantId: string) {
   const [dueThisMonth, dueNextMonth, pendingPayer, assigned] = await Promise.all([
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         status: { in: ACTIVE_REVALIDATION },
         dueDate: { gte: monthStart, lt: nextMonthStart }
       }
     }),
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         status: { in: ACTIVE_REVALIDATION },
         dueDate: { gte: nextMonthStart, lt: nextNext }
       }
     }),
     prisma.enrollmentRevalidation.count({
       where: {
-        tenantId,
+        ...scope,
         status: {
           in: ['SUBMITTED', 'ACKNOWLEDGED', 'APPROVED'] as any
         }
@@ -99,7 +100,7 @@ export async function revalidationReport(tenantId: string) {
     }),
     prisma.enrollmentRevalidation.groupBy({
       by: ['assignedToId'],
-      where: { tenantId, status: { notIn: TERMINAL_REVALIDATION } },
+      where: { ...scope, status: { notIn: TERMINAL_REVALIDATION } },
       _count: { _all: true }
     })
   ]);
@@ -120,18 +121,19 @@ export async function revalidationReport(tenantId: string) {
   };
 }
 
-export async function credentialsReport(tenantId: string) {
+export async function credentialsReport(tenantId: string | null) {
+  const scope = tenantId ? { tenantId } : {};
   const extras = await getDeadlineDashboardExtras(tenantId);
   const [active, rejected] = await Promise.all([
     prisma.license.count({
-      where: { tenantId, archived: false, verificationStatus: 'VERIFIED' as any }
+      where: { ...scope, archived: false, verificationStatus: 'VERIFIED' as any }
     }),
     prisma.license.count({
-      where: { tenantId, archived: false, verificationStatus: 'REJECTED' as any }
+      where: { ...scope, archived: false, verificationStatus: 'REJECTED' as any }
     })
   ]);
   const renewals = await prisma.license.count({
-    where: { tenantId, renewedFromId: { not: null } }
+    where: { ...scope, renewedFromId: { not: null } }
   });
   return {
     report: 'credentials',
@@ -145,9 +147,9 @@ export async function credentialsReport(tenantId: string) {
   };
 }
 
-export async function payerPerformanceReport(tenantId: string, from?: string | null, to?: string | null) {
+export async function payerPerformanceReport(tenantId: string | null, from?: string | null, to?: string | null) {
   const { rangeFrom, rangeTo } = parseRange(from, to);
-  const where: any = { tenantId };
+  const where: any = tenantId ? { tenantId } : {};
   if (rangeFrom || rangeTo) {
     where.createdAt = {};
     if (rangeFrom) where.createdAt.gte = rangeFrom;
@@ -246,7 +248,7 @@ export async function payerPerformanceReport(tenantId: string, from?: string | n
 }
 
 export async function buildExcelReportBuffer(input: {
-  tenantId: string;
+  tenantId: string | null;
   tenantName?: string;
   audience: 'gpa' | 'client';
   from?: string | null;
@@ -322,7 +324,7 @@ export async function buildExcelReportBuffer(input: {
 }
 
 export async function buildPdfReportBuffer(input: {
-  tenantId: string;
+  tenantId: string | null;
   tenantName?: string;
   audience: 'gpa' | 'client';
   from?: string | null;

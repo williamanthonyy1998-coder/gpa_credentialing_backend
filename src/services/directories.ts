@@ -10,7 +10,10 @@ import {
   assertRelatedRecordsSameTenant,
   denyAccess,
   denyNotFound,
+  hasGlobalPlatformScope,
+  isGlobalAdminAccess,
   requireTenantContext,
+  requireTenantContextOrPlatformScope,
   type TenantAuthContext
 } from './tenantAccess';
 
@@ -228,7 +231,7 @@ export function isDirectoryResource(name: string): name is DirectoryResource {
 /**
  * Platform catalog writes (GPA staff): User.role ADMIN or CREDENTIALING_MANAGER.
  * Does not require X-Platform-Access — operational GPA workflows use global catalogs directly.
- * Tenant-owned catalogs require an active tenant context (requireTenantContext).
+ * Tenant-owned catalogs require an active tenant, or platform ADMIN elevated global scope.
  */
 export function assertPlatformDirectoryWrite(ctx: TenantAuthContext | undefined | null, platformRole: Role) {
   if (!ctx) denyAccess('Authentication required', 401);
@@ -238,7 +241,11 @@ export function assertPlatformDirectoryWrite(ctx: TenantAuthContext | undefined 
 }
 
 export function assertTenantDirectoryWrite(ctx: TenantAuthContext | undefined | null) {
-  requireTenantContext(ctx);
+  requireTenantContextOrPlatformScope(ctx);
+}
+
+function directoryGlobalScope(ctx: TenantAuthContext | undefined | null) {
+  return hasGlobalPlatformScope(ctx) && !ctx?.tenantId;
 }
 
 export function assertDirectoryReadAllowed(_ctx: TenantAuthContext | undefined | null) {
@@ -278,6 +285,7 @@ function buildListWhere(
     status?: RecordStatus;
     tenantId?: string | null;
     scopeFilter?: DirectoryScope;
+    globalScope?: boolean;
   }
 ): Record<string, unknown> {
   const cfg = RESOURCE_CONFIG[resource];
@@ -287,8 +295,8 @@ function buildListWhere(
     if (options.status) where.status = options.status;
     else where.status = RecordStatus.ACTIVE;
   } else if (cfg.scope === 'tenant') {
-    if (!options.tenantId) denyAccess('Tenant context required');
-    where.tenantId = options.tenantId;
+    if (options.tenantId) where.tenantId = options.tenantId;
+    else if (!options.globalScope) denyAccess('Tenant context required');
     if (options.status) where.status = options.status;
   } else if (cfg.scope === 'hybrid') {
     if (options.scopeFilter === DirectoryScope.TENANT) {
@@ -402,6 +410,37 @@ async function stampTenantScopedCreate(
   }
 }
 
+/** Global admin create: do not invent a tenant id. Inherit from the organization when present. */
+async function stampGlobalTenantCatalogCreate(
+  resource: DirectoryResource,
+  data: Record<string, unknown>
+) {
+  if (resource === 'payerContacts') {
+    const payer = await prisma.payer.findUnique({ where: { id: String(data.payerId) }, select: { id: true } });
+    if (!payer) denyNotFound();
+    if (data.payerPlanId) {
+      const plan = await prisma.payerPlan.findUnique({
+        where: { id: String(data.payerPlanId) },
+        select: { id: true, payerId: true }
+      });
+      if (!plan || plan.payerId !== data.payerId) denyNotFound();
+    }
+    if (data.tenantId === undefined) data.tenantId = null;
+  }
+  if (resource === 'billingEntities') {
+    if (data.organizationId) {
+      const org = await prisma.organization.findUnique({
+        where: { id: String(data.organizationId) },
+        select: { id: true, tenantId: true }
+      });
+      if (!org) denyNotFound();
+      data.tenantId = org.tenantId ?? null;
+    } else if (data.tenantId === undefined) {
+      data.tenantId = null;
+    }
+  }
+}
+
 export async function listDirectoryRecords(
   resource: DirectoryResource,
   query: { q?: string; status?: RecordStatus; page?: number; pageSize?: number; scope?: DirectoryScope },
@@ -409,7 +448,11 @@ export async function listDirectoryRecords(
 ) {
   const cfg = RESOURCE_CONFIG[resource];
   const tenantId = ctx?.tenantId ?? null;
-  if (cfg.scope === 'tenant') requireTenantContext(ctx);
+  const globalScope = directoryGlobalScope(ctx);
+  if (cfg.scope === 'tenant') {
+    if (globalScope) requireTenantContextOrPlatformScope(ctx);
+    else requireTenantContext(ctx);
+  }
 
   const page = Math.max(1, query.page || 1);
   const pageSize = Math.min(100, Math.max(1, query.pageSize || 50));
@@ -417,7 +460,8 @@ export async function listDirectoryRecords(
     q: query.q,
     status: query.status,
     tenantId,
-    scopeFilter: query.scope
+    scopeFilter: query.scope,
+    globalScope
   });
 
   const model = delegateFor(resource);
@@ -439,13 +483,21 @@ export async function getDirectoryRecord(
   if (!row) denyNotFound();
 
   if (cfg.scope === 'tenant') {
-    requireTenantContext(ctx);
-    if (row.tenantId !== ctx!.tenantId) denyNotFound();
+    if (directoryGlobalScope(ctx)) {
+      requireTenantContextOrPlatformScope(ctx);
+    } else {
+      requireTenantContext(ctx);
+      if (row.tenantId !== ctx!.tenantId) denyNotFound();
+    }
   }
   if (cfg.scope === 'hybrid') {
     if (row.scope === DirectoryScope.TENANT) {
-      requireTenantContext(ctx);
-      if (row.tenantId !== ctx!.tenantId) denyNotFound();
+      if (directoryGlobalScope(ctx)) {
+        requireTenantContextOrPlatformScope(ctx);
+      } else {
+        requireTenantContext(ctx);
+        if (row.tenantId !== ctx!.tenantId) denyNotFound();
+      }
     }
   }
   return row;
@@ -466,7 +518,11 @@ export async function createDirectoryRecord(
     data.status = data.status || RecordStatus.ACTIVE;
   } else if (cfg.scope === 'tenant') {
     assertTenantDirectoryWrite(ctx);
-    await stampTenantScopedCreate(resource, data, ctx!.tenantId!);
+    if (ctx!.tenantId) {
+      await stampTenantScopedCreate(resource, data, ctx!.tenantId);
+    } else {
+      await stampGlobalTenantCatalogCreate(resource, data);
+    }
   } else {
     const scope = (data.scope as DirectoryScope) || DirectoryScope.PLATFORM;
     if (scope === DirectoryScope.PLATFORM) {
@@ -476,7 +532,8 @@ export async function createDirectoryRecord(
     } else {
       assertTenantDirectoryWrite(ctx);
       data.scope = DirectoryScope.TENANT;
-      await stampTenantScopedCreate(resource, data, ctx!.tenantId!);
+      if (ctx!.tenantId) await stampTenantScopedCreate(resource, data, ctx!.tenantId);
+      else data.tenantId = null;
     }
   }
 
@@ -555,13 +612,19 @@ export async function linkBillingEntityPractice(
   practiceId: string,
   ctx: TenantAuthContext | undefined | null
 ) {
-  requireTenantContext(ctx);
+  requireTenantContextOrPlatformScope(ctx);
+  const global = isGlobalAdminAccess(ctx);
   const entity = await prisma.billingEntity.findFirst({
-    where: { id: billingEntityId, tenantId: ctx!.tenantId! },
+    where: { id: billingEntityId, ...(global ? {} : { tenantId: ctx!.tenantId! }) },
     select: { id: true }
   });
   if (!entity) denyNotFound();
-  await assertRelatedRecordsSameTenant(ctx!.tenantId!, { practiceId });
+  if (global) {
+    const practice = await prisma.practice.findUnique({ where: { id: practiceId }, select: { id: true } });
+    if (!practice) denyNotFound();
+  } else {
+    await assertRelatedRecordsSameTenant(ctx!.tenantId!, { practiceId });
+  }
   return prisma.billingEntityPractice.upsert({
     where: { billingEntityId_practiceId: { billingEntityId, practiceId } },
     create: { billingEntityId, practiceId },
@@ -574,9 +637,10 @@ export async function unlinkBillingEntityPractice(
   practiceId: string,
   ctx: TenantAuthContext | undefined | null
 ) {
-  requireTenantContext(ctx);
+  requireTenantContextOrPlatformScope(ctx);
+  const global = isGlobalAdminAccess(ctx);
   const entity = await prisma.billingEntity.findFirst({
-    where: { id: billingEntityId, tenantId: ctx!.tenantId! },
+    where: { id: billingEntityId, ...(global ? {} : { tenantId: ctx!.tenantId! }) },
     select: { id: true }
   });
   if (!entity) denyNotFound();

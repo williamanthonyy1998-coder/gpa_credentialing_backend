@@ -65,7 +65,16 @@ export function sectionDelegate(section: ProfessionalHistorySection) {
   return (prisma as any)[SECTION_DELEGATE[section]];
 }
 
-export async function assertHistoryAccess(tenantId: string, providerId: string) {
+export async function assertHistoryAccess(tenantId: string | null, providerId: string) {
+  if (!tenantId) {
+    const provider = await prisma.provider.findUnique({ where: { id: providerId }, select: { id: true } });
+    if (!provider) {
+      const err: any = new Error('Provider not found');
+      err.status = 404;
+      throw err;
+    }
+    return;
+  }
   await assertProviderInTenant(tenantId, providerId);
 }
 
@@ -141,7 +150,7 @@ function normalizeCommon(body: any) {
 }
 
 export async function listHistorySection(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   section: ProfessionalHistorySection,
   audience: HistoryAudience
@@ -157,7 +166,7 @@ export async function listHistorySection(
   const filterArchived = usesRecordStatus.includes(section);
   const rows = await delegate.findMany({
     where: {
-      tenantId,
+      ...(tenantId ? { tenantId } : {}),
       providerId,
       ...(filterArchived
         ? { recordStatus: { not: HistoryRecordStatus.ARCHIVED } }
@@ -168,7 +177,7 @@ export async function listHistorySection(
   return rows.map((r: any) => sanitizeHistoryRecord(section, r, audience));
 }
 
-export async function getHistorySummary(tenantId: string, providerId: string) {
+export async function getHistorySummary(tenantId: string | null, providerId: string) {
   await assertHistoryAccess(tenantId, providerId);
   const now = new Date();
   const [
@@ -182,34 +191,34 @@ export async function getHistorySummary(tenantId: string, providerId: string) {
     malpractice,
     pendingBuckets
   ] = await Promise.all([
-    prisma.providerEducation.count({ where: { tenantId, providerId, recordStatus: { not: 'ARCHIVED' } } }),
-    prisma.providerResidency.count({ where: { tenantId, providerId, recordStatus: { not: 'ARCHIVED' } } }),
-    prisma.providerFellowship.count({ where: { tenantId, providerId, recordStatus: { not: 'ARCHIVED' } } }),
-    prisma.providerBoardCertification.count({ where: { tenantId, providerId, status: { not: 'ARCHIVED' } } }),
-    prisma.providerProfessionalCertification.count({ where: { tenantId, providerId, status: { not: 'ARCHIVED' } } }),
-    prisma.providerEmployment.count({ where: { tenantId, providerId, isCurrent: true, recordStatus: { not: 'ARCHIVED' } } }),
+    prisma.providerEducation.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, recordStatus: { not: 'ARCHIVED' } } }),
+    prisma.providerResidency.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, recordStatus: { not: 'ARCHIVED' } } }),
+    prisma.providerFellowship.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, recordStatus: { not: 'ARCHIVED' } } }),
+    prisma.providerBoardCertification.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, status: { not: 'ARCHIVED' } } }),
+    prisma.providerProfessionalCertification.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, status: { not: 'ARCHIVED' } } }),
+    prisma.providerEmployment.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, isCurrent: true, recordStatus: { not: 'ARCHIVED' } } }),
     prisma.providerHospitalAffiliation.count({
-      where: { tenantId, providerId, status: { in: ['ACTIVE', 'CURRENT'] } }
+      where: { ...(tenantId ? { tenantId } : {}), providerId, status: { in: ['ACTIVE', 'CURRENT'] } }
     }),
     prisma.providerMalpracticePolicy.findFirst({
-      where: { tenantId, providerId, isCurrent: true, status: { not: 'ARCHIVED' } },
+      where: { ...(tenantId ? { tenantId } : {}), providerId, isCurrent: true, status: { not: 'ARCHIVED' } },
       select: { id: true, insuranceCarrier: true, expirationDate: true, verificationStatus: true }
     }),
     Promise.all([
-      prisma.providerEducation.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerResidency.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerFellowship.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerBoardCertification.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerProfessionalCertification.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerEmployment.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerHospitalAffiliation.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } }),
-      prisma.providerMalpracticePolicy.count({ where: { tenantId, providerId, verificationStatus: 'PENDING_REVIEW' } })
+      prisma.providerEducation.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerResidency.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerFellowship.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerBoardCertification.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerProfessionalCertification.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerEmployment.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerHospitalAffiliation.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } }),
+      prisma.providerMalpracticePolicy.count({ where: { ...(tenantId ? { tenantId } : {}), providerId, verificationStatus: 'PENDING_REVIEW' } })
     ])
   ]);
 
   const expiredBoard = await prisma.providerBoardCertification.count({
     where: {
-      tenantId,
+      ...(tenantId ? { tenantId } : {}),
       providerId,
       doesNotExpire: false,
       expirationDate: { lt: now },
@@ -217,13 +226,13 @@ export async function getHistorySummary(tenantId: string, providerId: string) {
     }
   });
   const expiredMalpractice = await prisma.providerMalpracticePolicy.count({
-    where: { tenantId, providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
+    where: { ...(tenantId ? { tenantId } : {}), providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
   });
   const expiredHospital = await prisma.providerHospitalAffiliation.count({
-    where: { tenantId, providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
+    where: { ...(tenantId ? { tenantId } : {}), providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
   });
   const expiredProfessional = await prisma.providerProfessionalCertification.count({
-    where: { tenantId, providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
+    where: { ...(tenantId ? { tenantId } : {}), providerId, expirationDate: { lt: now }, status: { not: 'ARCHIVED' } }
   });
 
   const pendingVerification = pendingBuckets.reduce((a, b) => a + b, 0);

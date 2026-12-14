@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import { prisma } from '../lib/prisma';
 import {
   getUnifiedCredentialingProfile,
@@ -52,8 +52,8 @@ async function resolveProviderOwnership(req: AuthRequest, providerId: string) {
     }
     return intake.tenantId;
   }
-  requireTenantContext(req.tenantContext);
-  return req.tenantContext!.tenantId!;
+  requireTenantContextOrPlatformScope(req.tenantContext);
+  return req.tenantContext!.tenantId;
 }
 
 function stripGpaOnly(payload: any, audience: ReadinessAudience) {
@@ -71,7 +71,7 @@ function stripGpaOnly(payload: any, audience: ReadinessAudience) {
 
 router.get('/credentialing/readiness', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (req.user!.role === Role.EXTERNAL_PROVIDER) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
@@ -220,7 +220,7 @@ router.get('/providers/:providerId/review/history', async (req: AuthRequest, res
 
 router.post('/providers/:providerId/review/start', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId!;
     const body = z.object({ internalNotes: z.string().max(4000).optional() }).parse(req.body || {});
     const before = await getProfileReview(tenantId, req.params.providerId, 'gpa');
@@ -248,7 +248,7 @@ router.post('/providers/:providerId/review/start', async (req: AuthRequest, res:
 
 router.post('/providers/:providerId/review/request-corrections', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId!;
     const body = z.object({
       clientVisibleNotes: z.string().min(1).max(4000),
@@ -300,7 +300,7 @@ router.post('/providers/:providerId/review/submit-corrections', async (req: Auth
 
 router.post('/providers/:providerId/review/complete', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId!;
     const body = z.object({ internalNotes: z.string().max(4000).optional() }).parse(req.body || {});
     const before = await getProfileReview(tenantId, req.params.providerId, 'gpa');

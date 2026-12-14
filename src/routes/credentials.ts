@@ -35,8 +35,9 @@ import {
   andWhere,
   assertProviderInTenant,
   assertRelatedRecordsSameTenant,
+  hasGlobalPlatformScope,
   listWhereForResource,
-  requireTenantContext
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 import type { TenantAuthContext } from '../services/tenantAccess';
 import { assertCredentialCategoryCodeAssignable } from '../services/directoryIntegration';
@@ -181,7 +182,7 @@ function stripAssociationFields(data: any) {
 async function assertFacilityIdsInOrg(
   facilityIds: string[],
   organizationId: string | null | undefined,
-  tenantId: string,
+  tenantId: string | null,
   userId: string,
   role: Role,
   tenantCtx: TenantAuthContext
@@ -193,7 +194,7 @@ async function assertFacilityIdsInOrg(
     throw err;
   }
   for (const facilityId of facilityIds) {
-    await assertRelatedRecordsSameTenant(tenantId, { facilityId, organizationId });
+    if (tenantId) await assertRelatedRecordsSameTenant(tenantId, { facilityId, organizationId });
     const f = await prisma.facility.findFirst({
       where: { id: facilityId },
       select: { organizationId: true, practice: { select: { organizationId: true } } }
@@ -215,11 +216,20 @@ async function assertFacilityIdsInOrg(
 
 async function assertProviderIdsInOrg(
   providerIds: string[],
-  tenantId: string
+  tenantId: string | null
 ) {
   if (!providerIds?.length) return;
   for (const providerId of providerIds) {
-    await assertProviderInTenant(tenantId, providerId);
+    if (tenantId) {
+      await assertProviderInTenant(tenantId, providerId);
+      continue;
+    }
+    const provider = await prisma.provider.findUnique({ where: { id: providerId }, select: { id: true } });
+    if (!provider) {
+      const err: any = new Error('One or more providers were not found');
+      err.status = 400;
+      throw err;
+    }
   }
 }
 
@@ -402,8 +412,9 @@ router.get('/categories', async (req: AuthRequest, res: Response, next: NextFunc
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
+    const globalScope = hasGlobalPlatformScope(req.tenantContext) && !tenantId;
     const category = String(req.query.category || '').trim();
     const organizationId = String(req.query.organizationId || '').trim();
     const practiceId = String(req.query.practiceId || '').trim();
@@ -412,7 +423,9 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     const q = String(req.query.q || '').trim();
 
     const allowedOrgs = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
-    let where: any = andWhere(listWhereForResource('documents', tenantId)!, {}) || {};
+    let where: any = globalScope
+      ? {}
+      : (andWhere(listWhereForResource('documents', tenantId!)!, {}) || {});
     if (category) where.category = category;
     const orgFilter = orgScopeFilter(allowedOrgs);
     if (organizationId) {
@@ -464,14 +477,17 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.get('/attention', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
+    const globalScope = hasGlobalPlatformScope(req.tenantContext) && !tenantId;
     const organizationId = String(req.query.organizationId || '').trim();
     const practiceId = String(req.query.practiceId || '').trim();
     const facilityId = String(req.query.facilityId || '').trim();
-    let where: any = andWhere(listWhereForResource('documents', tenantId)!, { ignored: false }) || { ignored: false };
+    let where: any = globalScope
+      ? { ignored: false }
+      : (andWhere(listWhereForResource('documents', tenantId!)!, { ignored: false }) || { ignored: false });
     if (facilityId) {
-      await assertRelatedRecordsSameTenant(tenantId, { facilityId });
+      if (tenantId) await assertRelatedRecordsSameTenant(tenantId, { facilityId });
       where = andWhere(where, {
         OR: [
           { facilityId },
@@ -479,7 +495,7 @@ router.get('/attention', async (req: AuthRequest, res: Response, next: NextFunct
         ]
       });
     } else if (practiceId) {
-      await assertRelatedRecordsSameTenant(tenantId, { practiceId });
+      if (tenantId) await assertRelatedRecordsSameTenant(tenantId, { practiceId });
       where = andWhere(where, { practiceId });
     } else if (organizationId) {
       await assertOrganizationAccess(req.user!.id, req.user!.role, organizationId, req.tenantContext);
@@ -510,7 +526,7 @@ router.get('/attention', async (req: AuthRequest, res: Response, next: NextFunct
 
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     await assertResourceRecordAccess(
       req.user!.id,
       req.user!.role,
@@ -535,7 +551,7 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     const parsed = stripClientWritableFileFields(clean(docSchema.parse(req.body)));
@@ -554,12 +570,14 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       if (!rest.organizationId && fOrg) rest.organizationId = fOrg;
     }
 
-    await assertRelatedRecordsSameTenant(tenantId, {
-      organizationId: rest.organizationId,
-      practiceId: rest.practiceId,
-      facilityId: rest.facilityId,
-      providerId: rest.providerId
-    });
+    if (tenantId) {
+      await assertRelatedRecordsSameTenant(tenantId, {
+        organizationId: rest.organizationId,
+        practiceId: rest.practiceId,
+        facilityId: rest.facilityId,
+        providerId: rest.providerId
+      });
+    }
     await assertFacilityIdsInOrg(facilityIds || [], rest.organizationId, tenantId, req.user!.id, req.user!.role, req.tenantContext!);
     await assertProviderIdsInOrg(providerIds || [], tenantId);
 
@@ -596,7 +614,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const tenantId = req.tenantContext!.tenantId;
     if (!canWrite(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify records' });
     await assertResourceRecordAccess(
@@ -626,14 +644,17 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
     if (rest.organizationId) await assertOrganizationAccess(req.user!.id, req.user!.role, rest.organizationId, req.tenantContext);
     const effectiveOrg = rest.organizationId ?? before.organizationId ?? orgId;
-    await assertRelatedRecordsSameTenant(tenantId, {
-      organizationId: rest.organizationId ?? before.organizationId,
-      practiceId: rest.practiceId ?? before.practiceId,
-      facilityId: rest.facilityId ?? before.facilityId,
-      providerId: rest.providerId ?? before.providerId
-    });
-    await assertFacilityIdsInOrg(facilityIds || [], effectiveOrg, tenantId, req.user!.id, req.user!.role, req.tenantContext!);
-    await assertProviderIdsInOrg(providerIds || [], tenantId);
+    const effectiveTenantId = tenantId || before.tenantId || null;
+    if (effectiveTenantId) {
+      await assertRelatedRecordsSameTenant(effectiveTenantId, {
+        organizationId: rest.organizationId ?? before.organizationId,
+        practiceId: rest.practiceId ?? before.practiceId,
+        facilityId: rest.facilityId ?? before.facilityId,
+        providerId: rest.providerId ?? before.providerId
+      });
+    }
+    await assertFacilityIdsInOrg(facilityIds || [], effectiveOrg, effectiveTenantId, req.user!.id, req.user!.role, req.tenantContext!);
+    await assertProviderIdsInOrg(providerIds || [], effectiveTenantId);
 
     assertVoidedCheckRequired(typeForSanitize, rest, draft, before);
 
@@ -689,7 +710,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
 router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }

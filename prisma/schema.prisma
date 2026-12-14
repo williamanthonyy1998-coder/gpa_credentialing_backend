@@ -243,6 +243,7 @@ model Tenant {
   memberships   TenantMembership[]
   invitations   TenantInvitation[]
   organizations Organization[]
+  practices     Practice[]
   providers     TenantProvider[]
   documents     Document[]
   cases         CredentialingCase[]
@@ -494,8 +495,12 @@ model Organization {
 
 model Practice {
   id             String   @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Practice-as-root ownership. Prefer this over organization.tenantId for isolation.
+  tenantId       String?
+  tenant         Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  /// Optional legacy link. New creates may omit Organization (Practice is root).
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   name           String
   legalName      String?
   npi            String?
@@ -529,6 +534,8 @@ model Practice {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   @@index([organizationId])
+  @@index([tenantId])
+  @@index([tenantId, status])
   @@index([npi])
 }
 

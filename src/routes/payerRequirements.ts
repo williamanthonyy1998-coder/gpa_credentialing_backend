@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { audit } from '../lib/audit';
 import { AuthRequest } from '../middleware/auth';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   bumpRequirementVersion,
   canManagePlatformRequirements,
@@ -59,7 +59,7 @@ function denyClientWrites(role: Role) {
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const rows = await listPayerRequirements({
       tenantId: req.tenantContext!.tenantId!,
       payerId: req.query.payerId ? String(req.query.payerId) : null,
@@ -76,7 +76,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.post('/preview', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       payerId: z.string().min(1),
       payerPlanId: z.string().min(1),
@@ -104,7 +104,7 @@ router.post('/preview', async (req: AuthRequest, res: Response, next: NextFuncti
 
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await prisma.payerRequirement.findUnique({
       where: { id: req.params.id },
       include: {
@@ -113,7 +113,8 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       }
     });
     if (!row) return res.status(404).json({ error: 'Requirement not found' });
-    if (row.scope === DirectoryScope.TENANT && row.tenantId !== req.tenantContext!.tenantId) {
+    const tenantId = req.tenantContext!.tenantId;
+    if (row.scope === DirectoryScope.TENANT && tenantId && row.tenantId !== tenantId) {
       return res.status(404).json({ error: 'Requirement not found' });
     }
     res.json(row);
@@ -122,10 +123,11 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
 router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await prisma.payerRequirement.findUnique({ where: { id: req.params.id } });
     if (!row) return res.status(404).json({ error: 'Requirement not found' });
-    if (row.scope === DirectoryScope.TENANT && row.tenantId !== req.tenantContext!.tenantId) {
+    const tenantId = req.tenantContext!.tenantId;
+    if (row.scope === DirectoryScope.TENANT && tenantId && row.tenantId !== tenantId) {
       return res.status(404).json({ error: 'Requirement not found' });
     }
     const history = await prisma.payerRequirementHistory.findMany({
@@ -139,7 +141,7 @@ router.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFun
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     denyClientWrites(req.user!.role);
     const parsed = writeSchema.parse(req.body || {});
     const data = normalizeRequirementWrite(
@@ -183,7 +185,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     denyClientWrites(req.user!.role);
     const existing = await prisma.payerRequirement.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Requirement not found' });
@@ -191,7 +193,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       return res.status(403).json({ error: 'Only GPA platform admins may edit PLATFORM requirements' });
     }
     if (existing.scope === DirectoryScope.TENANT) {
-      if (existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
+      if (req.tenantContext!.tenantId && existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
       if (!canManageTenantRequirements(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     }
     const parsed = writeSchema.partial().extend({ title: z.string().min(1).max(512).optional() }).parse(req.body || {});
@@ -229,7 +231,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
 router.post('/:id/activate', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     denyClientWrites(req.user!.role);
     const existing = await prisma.payerRequirement.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Requirement not found' });
@@ -237,7 +239,7 @@ router.post('/:id/activate', async (req: AuthRequest, res: Response, next: NextF
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     if (existing.scope === DirectoryScope.TENANT) {
-      if (existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
+      if (req.tenantContext!.tenantId && existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
       if (!canManageTenantRequirements(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     }
     const row = await prisma.payerRequirement.update({
@@ -264,7 +266,7 @@ router.post('/:id/activate', async (req: AuthRequest, res: Response, next: NextF
 
 router.post('/:id/deactivate', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     denyClientWrites(req.user!.role);
     const existing = await prisma.payerRequirement.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Requirement not found' });
@@ -272,7 +274,7 @@ router.post('/:id/deactivate', async (req: AuthRequest, res: Response, next: Nex
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     if (existing.scope === DirectoryScope.TENANT) {
-      if (existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
+      if (req.tenantContext!.tenantId && existing.tenantId !== req.tenantContext!.tenantId) return res.status(404).json({ error: 'Requirement not found' });
       if (!canManageTenantRequirements(req.user!.role)) return res.status(403).json({ error: 'Insufficient permissions' });
     }
     const row = await prisma.payerRequirement.update({

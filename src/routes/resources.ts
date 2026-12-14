@@ -20,8 +20,10 @@ import {
   andWhere,
   assertRelatedRecordsSameTenant,
   ensureTenantProvider,
+  hasGlobalPlatformScope,
   listWhereForResource,
-  requireTenantContext
+  requireTenantContext,
+  requireTenantContextOrPlatformScope
 } from '../services/tenantAccess';
 import {
   assertCredentialCategoryCodeAssignable,
@@ -41,11 +43,15 @@ const TENANT_RESOURCES = new Set([
   'licenses', 'documents', 'cases', 'enrollments', 'tasks'
 ]);
 
-function requireTenantForResource(req: AuthRequest, resource: string) {
+/**
+ * Returns active tenantId for tenant-scoped resources.
+ * Platform ADMIN elevated global scope may proceed with null (no tenant filter).
+ */
+function requireTenantForResource(req: AuthRequest, resource: string): string | null {
   if (PLATFORM_RESOURCES.has(resource)) return null;
   if (!TENANT_RESOURCES.has(resource)) return null;
-  requireTenantContext(req.tenantContext);
-  return req.tenantContext!.tenantId as string;
+  requireTenantContextOrPlatformScope(req.tenantContext);
+  return req.tenantContext!.tenantId;
 }
 
 /** GPA staff write roles + client users with writable tenant roles. */
@@ -102,14 +108,17 @@ function sanitizeRow(row: any, role: Role, resource: string) {
 }
 router.get('/audit', async (req: AuthRequest, res, next) => {
   try {
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
+    const globalScope = hasGlobalPlatformScope(req.tenantContext) && !req.tenantContext!.tenantId;
     const organizationId = String(req.query.organizationId || '').trim();
-    if (organizationId) {
+    if (organizationId && !globalScope) {
       await assertRelatedRecordsSameTenant(req.tenantContext!.tenantId!, { organizationId });
+    } else if (organizationId && globalScope) {
+      await assertOrganizationAccess(req.user!.id, req.user!.role, organizationId, req.tenantContext);
     }
     const rows = await prisma.auditEvent.findMany({
       where: {
-        tenantId: req.tenantContext!.tenantId!,
+        ...(globalScope ? {} : { tenantId: req.tenantContext!.tenantId! }),
         ...(organizationId ? { organizationId } : {})
       },
       select: {
@@ -124,8 +133,8 @@ router.get('/audit', async (req: AuthRequest, res, next) => {
 });
 const schemas: Record<string, z.ZodTypeAny> = {
   organizations: z.object({ legalName: z.string().min(2), dba: z.string().optional().nullable(), taxId: z.string().optional().nullable(), establishedAt: z.coerce.date().optional().nullable(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional(), contactName: z.string().optional().nullable(), contactTitle: z.string().optional().nullable(), phone: z.string().optional().nullable(), fax: z.string().optional().nullable(), email: z.string().email().optional().or(z.literal('')).nullable(), mailingAddress: z.any().optional(), ownership: z.any().optional(), bankName: z.string().optional().nullable(), bankAccountTitle: z.string().optional().nullable(), bankAccountNumber: z.string().optional().nullable(), bankRoutingNumber: z.string().optional().nullable(), bankContactName: z.string().optional().nullable(), bankContactPhone: z.string().optional().nullable(), bankContactEmail: z.string().optional().nullable() }),
-  practices: z.object({ organizationId: z.string().min(1), name: z.string().min(2), legalName: z.string().optional().nullable(), npi: z.string().optional().nullable(), taxId: z.string().optional().nullable(), dba: z.string().optional().nullable(), taxonomyCode: z.string().optional().nullable(), establishedAt: z.coerce.date().optional().nullable(), contactName: z.string().optional().nullable(), contactTitle: z.string().optional().nullable(), phone: z.string().optional().nullable(), fax: z.string().optional().nullable(), email: z.string().optional().nullable(), mailingAddress: z.any().optional(), primaryAddress: z.any().optional(), bankName: z.string().optional().nullable(), bankAccountTitle: z.string().optional().nullable(), bankAccountNumber: z.string().optional().nullable(), bankRoutingNumber: z.string().optional().nullable(), bankContactName: z.string().optional().nullable(), bankContactPhone: z.string().optional().nullable(), bankContactEmail: z.string().optional().nullable(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
-  facilities: z.object({ practiceId: z.string().optional().nullable(), organizationId: z.string().optional().nullable(), name: z.string().min(2), npi: z.string().optional().nullable(), contactName: z.string().optional().nullable(), contactTitle: z.string().optional().nullable(), phone: z.string().optional().nullable(), fax: z.string().optional().nullable(), email: z.string().optional().nullable(), address: z.any().optional(), schedule: z.any().optional(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
+  practices: z.object({ organizationId: z.string().optional().nullable(), name: z.string().min(2), legalName: z.string().optional().nullable(), npi: z.string().optional().nullable(), taxId: z.string().optional().nullable(), dba: z.string().optional().nullable(), taxonomyCode: z.string().optional().nullable(), establishedAt: z.coerce.date().optional().nullable(), contactName: z.string().optional().nullable(), contactTitle: z.string().optional().nullable(), phone: z.string().optional().nullable(), fax: z.string().optional().nullable(), email: z.string().optional().nullable(), mailingAddress: z.any().optional(), primaryAddress: z.any().optional(), bankName: z.string().optional().nullable(), bankAccountTitle: z.string().optional().nullable(), bankAccountNumber: z.string().optional().nullable(), bankRoutingNumber: z.string().optional().nullable(), bankContactName: z.string().optional().nullable(), bankContactPhone: z.string().optional().nullable(), bankContactEmail: z.string().optional().nullable(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
+  facilities: z.object({ practiceId: z.string().min(1), organizationId: z.string().optional().nullable(), name: z.string().min(2), npi: z.string().optional().nullable(), contactName: z.string().optional().nullable(), contactTitle: z.string().optional().nullable(), phone: z.string().optional().nullable(), fax: z.string().optional().nullable(), email: z.string().optional().nullable(), address: z.any().optional(), schedule: z.any().optional(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
   providers: z.object({ firstName: z.string().min(1), middleName: z.string().optional().nullable(), lastName: z.string().min(1), npi: z.string().optional().nullable(), dateOfBirth: z.coerce.date().optional().nullable(), placeOfBirth: z.string().optional().nullable(), ssn: z.string().optional().nullable(), citizenship: z.string().optional().nullable(), gender: z.string().optional().nullable(), email: z.string().email().optional().or(z.literal('')).nullable(), homePhone: z.string().optional().nullable(), workPhone: z.string().optional().nullable(), address: z.any().optional(), primarySpecialty: z.string().optional().nullable(), secondarySpecialty: z.string().optional().nullable(), primarySpecialtyId: z.string().optional().nullable(), secondarySpecialtyId: z.string().optional().nullable(), taxonomyCode: z.string().optional().nullable(), professionalType: z.string().optional().nullable(), supervisorName: z.string().optional().nullable(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
   providerOrganizations: z.object({ providerId: z.string().min(1), organizationId: z.string().min(1), affiliationTitle: z.string().optional().nullable(), effectiveAt: z.coerce.date().optional().nullable(), endAt: z.coerce.date().optional().nullable(), status: z.enum(['ACTIVE','INACTIVE','PENDING','ARCHIVED']).optional() }),
   licenses: z.object({ providerId: z.string().min(1), type: z.string().min(1).optional(), licenseTypeId: z.string().optional().nullable(), number: z.string().optional().nullable(), state: z.string().optional().nullable(), usStateId: z.string().optional().nullable(), issuedAt: z.coerce.date().optional().nullable(), expiresAt: z.coerce.date().optional().nullable(), status: z.enum(['MISSING','RECEIVED','UNDER_REVIEW','VERIFIED','REJECTED','EXPIRED']).optional(), issuingBody: z.string().optional().nullable(), notes: z.string().optional().nullable() }).refine((v) => Boolean(v.type || v.licenseTypeId), { message: 'License type is required', path: ['type'] }),
@@ -196,6 +205,8 @@ router.get('/:resource', async (req: Request, res: Response, next: NextFunction)
     if (q && resource === 'providerOrganizations') where = { OR: [{ organization: { legalName: { contains: q, mode: 'insensitive' } } }, { provider: { firstName: { contains: q, mode: 'insensitive' } } }, { provider: { lastName: { contains: q, mode: 'insensitive' } } }] };
 
     const tenantId = requireTenantForResource(req as AuthRequest, resource);
+    const globalScope = hasGlobalPlatformScope((req as AuthRequest).tenantContext)
+      && !(req as AuthRequest).tenantContext?.tenantId;
     if (tenantId) {
       const tenantWhere = listWhereForResource(resource, tenantId);
       where = andWhere(where, tenantWhere || undefined) as any;
@@ -209,7 +220,7 @@ router.get('/:resource', async (req: Request, res: Response, next: NextFunction)
         const orgWhere = orgListWhereForResource(resource, orgRestriction);
         if (orgWhere) where = andWhere(where, orgWhere) as any;
       }
-    } else if (TENANT_RESOURCES.has(resource)) {
+    } else if (TENANT_RESOURCES.has(resource) && !globalScope) {
       return res.status(403).json({ error: 'Tenant context required' });
     }
 
@@ -336,9 +347,20 @@ router.post('/:resource', async (req: AuthRequest, res: Response, next: NextFunc
     if ('tenantId' in data) delete data.tenantId;
     if (resource === 'documents') data = stripClientWritableFileFields(data);
     if (resource === 'organizations' && tenantId) data.tenantId = tenantId;
+    if (resource === 'practices') {
+      // Practice is the directory root — stamp tenant ownership; Organization is optional legacy.
+      if (tenantId) data.tenantId = tenantId;
+      if (!data.organizationId) data.organizationId = null;
+    }
     if (resource === 'facilities') {
-      if (!data.practiceId && !data.organizationId) return res.status(400).json({ error: 'Select an organization or practice for this facility' });
-      if (data.practiceId) { const practice = await prisma.practice.findUnique({ where: { id: data.practiceId }, select: { organizationId: true } }); if (!practice) return res.status(400).json({ error: 'Selected practice was not found' }); if (data.organizationId && data.organizationId !== practice.organizationId) return res.status(400).json({ error: 'Facility organization must match the selected practice organization' }); if (!data.organizationId) data.organizationId = practice.organizationId; }
+      if (!data.practiceId) return res.status(400).json({ error: 'Select a practice for this facility' });
+      const practice = await prisma.practice.findUnique({
+        where: { id: data.practiceId },
+        select: { id: true, organizationId: true }
+      });
+      if (!practice) return res.status(400).json({ error: 'Selected practice was not found' });
+      // Practice-as-root: do not require or auto-write Facility.organizationId for new creates.
+      delete data.organizationId;
     }
     if (resource === 'enrollments') {
       // Application numbers are always generated on the server.
@@ -365,6 +387,8 @@ router.post('/:resource', async (req: AuthRequest, res: Response, next: NextFunc
       if (data.organizationId) {
         await assertOrganizationAccess(req.user!.id, req.user!.role, data.organizationId, req.tenantContext);
       }
+    } else if (hasGlobalPlatformScope(req.tenantContext) && data.organizationId) {
+      await assertOrganizationAccess(req.user!.id, req.user!.role, data.organizationId, req.tenantContext);
     }
     if (['documents', 'cases', 'tasks'].includes(resource) && tenantId) data.tenantId = tenantId;
     if (('ssn' in data || 'bankAccountNumber' in data || 'bankRoutingNumber' in data) && !([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify sensitive identifiers or banking details' });
@@ -434,7 +458,13 @@ router.patch('/:resource/:id', async (req: AuthRequest, res: Response, next: Nex
     if (resource === 'enrollments') delete data.applicationNo;
     if (resource === 'facilities' || resource === 'enrollments') {
       const existing = await model.findUnique({ where: { id: req.params.id } }); if (!existing) return res.status(404).json({ error: 'Record not found' }); const merged = { ...existing, ...data };
-      if (resource === 'facilities') { if (!merged.practiceId && !merged.organizationId) return res.status(400).json({ error: 'Select an organization or practice for this facility' }); if (merged.practiceId) { const practice = await prisma.practice.findUnique({ where: { id: merged.practiceId }, select: { organizationId: true } }); if (!practice) return res.status(400).json({ error: 'Selected practice was not found' }); if (merged.organizationId && merged.organizationId !== practice.organizationId) return res.status(400).json({ error: 'Facility organization must match the selected practice organization' }); if (!data.organizationId) data.organizationId = practice.organizationId; } }
+      if (resource === 'facilities') {
+        if (!merged.practiceId) return res.status(400).json({ error: 'Select a practice for this facility' });
+        const practice = await prisma.practice.findUnique({ where: { id: merged.practiceId }, select: { id: true } });
+        if (!practice) return res.status(400).json({ error: 'Selected practice was not found' });
+        // Keep existing organizationId on legacy rows unless client clears it; do not invent one.
+        if (Object.prototype.hasOwnProperty.call(data, 'organizationId') && !data.organizationId) data.organizationId = null;
+      }
       if (resource === 'enrollments') { if (!merged.providerId && !merged.organizationId && !merged.practiceId && !merged.facilityId) return res.status(400).json({ error: 'Enrollment must be linked to a provider, organization, practice, or facility' }); if (merged.practiceId) { const practice = await prisma.practice.findUnique({ where: { id: merged.practiceId }, select: { organizationId: true } }); if (!practice) return res.status(400).json({ error: 'Selected practice was not found' }); if (merged.organizationId && merged.organizationId !== practice.organizationId) return res.status(400).json({ error: 'Enrollment organization must match the selected practice organization' }); if (!data.organizationId) data.organizationId = practice.organizationId; } if (merged.facilityId) { const facility = await prisma.facility.findUnique({ where: { id: merged.facilityId }, select: { organizationId: true, practice: { select: { organizationId: true } } } }); if (!facility) return res.status(400).json({ error: 'Selected facility was not found' }); const facilityOrg = facility.organizationId || facility.practice?.organizationId; if (merged.organizationId && facilityOrg && merged.organizationId !== facilityOrg) return res.status(400).json({ error: 'Enrollment organization must match the selected facility organization' }); if (!merged.organizationId && facilityOrg && !data.organizationId) data.organizationId = facilityOrg; } }
     }
     if (('ssn' in data || 'bankAccountNumber' in data || 'bankRoutingNumber' in data) && !([Role.ADMIN, Role.CREDENTIALING_MANAGER] as Role[]).includes(req.user!.role)) return res.status(403).json({ error: 'Your role cannot modify sensitive identifiers or banking details' });

@@ -3,7 +3,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   canRunCredentialingQa,
   getCredentialingQaDashboard,
@@ -28,7 +28,7 @@ function denyClientProvider(req: AuthRequest) {
 router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     if (!canRunCredentialingQa(req.user!.role) && req.user!.role !== Role.AUDITOR && req.user!.role !== Role.ENROLLMENT_SPECIALIST) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
@@ -43,7 +43,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response, next: NextFunct
 router.post('/scan', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       providerId: z.string().optional(),
       limit: z.number().int().min(1).max(200).optional(),
@@ -71,7 +71,7 @@ router.post('/scan', async (req: AuthRequest, res: Response, next: NextFunction)
 router.get('/scans', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const rows = await listCredentialingQaScans(req.tenantContext!.tenantId!);
     res.json({ items: rows });
   } catch (e: any) {
@@ -83,7 +83,7 @@ router.get('/scans', async (req: AuthRequest, res: Response, next: NextFunction)
 router.get('/findings', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const result = await listDataQualityIssues({
       tenantId: req.tenantContext!.tenantId!,
       platformAccess: false,
@@ -139,7 +139,7 @@ router.get('/findings', async (req: AuthRequest, res: Response, next: NextFuncti
 router.get('/findings/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const row = await getDataQualityIssue(req.params.id, {
       tenantId: req.tenantContext!.tenantId!,
       platformAccess: false
@@ -157,7 +157,7 @@ router.get('/findings/:id', async (req: AuthRequest, res: Response, next: NextFu
 router.post('/findings/:id/resolve', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const body = z.object({
       mode: z.enum(['RESOLVED', 'ACCEPTED_RISK', 'FALSE_POSITIVE']),
       notes: z.string().max(2000).optional()
@@ -188,7 +188,7 @@ router.post('/findings/:id/resolve', async (req: AuthRequest, res: Response, nex
 router.get('/providers/:providerId/evaluate', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     denyClientProvider(req);
-    requireTenantContext(req.tenantContext);
+    requireTenantContextOrPlatformScope(req.tenantContext);
     const result = await evaluateProviderCredentialingQa(
       req.tenantContext!.tenantId!,
       req.params.providerId

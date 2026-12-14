@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { DataQualityIssueStatus, Role } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { requireTenantContext } from '../services/tenantAccess';
+import { isGlobalAdminAccess, requireTenantContextOrPlatformScope } from '../services/tenantAccess';
 import {
   persistAuditFindings,
   runDirectoryQualityAudit
@@ -36,7 +36,7 @@ router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunctio
     if (denyClientProvider(req, res)) return;
     const tenantId = req.tenantContext?.tenantId ?? null;
     if (!tenantId && !platformAccess(req)) {
-      requireTenantContext(req.tenantContext);
+      requireTenantContextOrPlatformScope(req.tenantContext);
     }
     const directoryType = String(req.query.directoryType || '').trim() || undefined;
     const auditResult = await runDirectoryQualityAudit({
@@ -50,7 +50,7 @@ router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunctio
     };
     if (tenantId) {
       openWhere.OR = [{ tenantId }, { tenantId: null }];
-    } else {
+    } else if (!isGlobalAdminAccess(req.tenantContext) && !platformAccess(req)) {
       openWhere.tenantId = null;
     }
 
@@ -73,7 +73,7 @@ router.post('/scan', async (req: AuthRequest, res: Response, next: NextFunction)
       return res.status(403).json({ error: 'Your role cannot run quality scans' });
     }
     const tenantId = req.tenantContext?.tenantId ?? null;
-    if (!tenantId && !platformAccess(req)) requireTenantContext(req.tenantContext);
+    if (!tenantId && !platformAccess(req)) requireTenantContextOrPlatformScope(req.tenantContext);
     const persist = Boolean(req.body?.persist);
     const directoryType = String(req.body?.directoryType || '').trim() || undefined;
     const result = await runDirectoryQualityAudit({
@@ -100,7 +100,7 @@ router.get('/issues', async (req: AuthRequest, res: Response, next: NextFunction
   try {
     if (denyClientProvider(req, res)) return;
     const tenantId = req.tenantContext?.tenantId ?? null;
-    if (!tenantId && !platformAccess(req)) requireTenantContext(req.tenantContext);
+    if (!tenantId && !platformAccess(req)) requireTenantContextOrPlatformScope(req.tenantContext);
     const result = await listDataQualityIssues({
       tenantId,
       platformAccess: platformAccess(req),

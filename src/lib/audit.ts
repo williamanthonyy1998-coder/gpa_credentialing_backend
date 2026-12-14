@@ -47,13 +47,13 @@ export async function audit(req: AuthRequest, action: string, entityType: string
   organizationId = snapshot?.organizationId || undefined;
   if (entityType === 'organizations') organizationId = entityId;
   if (!organizationId && snapshot?.practiceId) {
-    organizationId = (await prisma.practice.findUnique({ where: { id: snapshot.practiceId }, select: { organizationId: true } }))?.organizationId;
+    organizationId = (await prisma.practice.findUnique({ where: { id: snapshot.practiceId }, select: { organizationId: true } }))?.organizationId || undefined;
   }
   if (!organizationId && entityType === 'tasks' && snapshot?.enrollmentId) {
     organizationId = (await prisma.enrollmentApplication.findUnique({ where: { id: snapshot.enrollmentId }, select: { organizationId: true } }))?.organizationId || undefined;
   }
   if (!organizationId && entityType === 'tasks' && snapshot?.caseId) {
-    organizationId = (await prisma.credentialingCase.findUnique({ where: { id: snapshot.caseId }, select: { practice: { select: { organizationId: true } } } }))?.practice?.organizationId;
+    organizationId = (await prisma.credentialingCase.findUnique({ where: { id: snapshot.caseId }, select: { practice: { select: { organizationId: true } } } }))?.practice?.organizationId || undefined;
   }
   const tenantId = req.tenantContext?.tenantId || undefined;
   await prisma.auditEvent.create({ data: {

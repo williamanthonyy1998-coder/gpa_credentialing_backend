@@ -14,12 +14,20 @@ import { computeCredentialAttention } from './credentials';
  * Does not duplicate license/history/document models.
  */
 export async function getUnifiedCredentialingProfile(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   audience: ReadinessAudience,
   opts: { syncGaps?: boolean; actorId?: string | null } = {}
 ) {
-  await assertProviderInTenant(tenantId, providerId);
+  if (tenantId) await assertProviderInTenant(tenantId, providerId);
+  else {
+    const exists = await prisma.provider.findUnique({ where: { id: providerId }, select: { id: true } });
+    if (!exists) {
+      const err: any = new Error('Provider not found');
+      err.status = 404;
+      throw err;
+    }
+  }
 
   const [
     provider,
@@ -51,20 +59,25 @@ export async function getUnifiedCredentialingProfile(
         secondarySpecialtyRef: { select: { id: true, name: true, code: true } }
       }
     }),
-    prisma.tenantProvider.findUnique({
-      where: { tenantId_providerId: { tenantId, providerId } },
-      select: { createdAt: true, updatedAt: true }
-    }),
+    tenantId
+      ? prisma.tenantProvider.findUnique({
+          where: { tenantId_providerId: { tenantId, providerId } },
+          select: { createdAt: true, updatedAt: true }
+        })
+      : prisma.tenantProvider.findFirst({
+          where: { providerId },
+          select: { createdAt: true, updatedAt: true }
+        }),
     prisma.providerOrganization.findMany({
-      where: { providerId, organization: { tenantId } },
+      where: tenantId ? { providerId, organization: { tenantId } } : { providerId },
       include: { organization: { select: { id: true, legalName: true, dba: true, status: true } } }
     }),
     prisma.providerPractice.findMany({
-      where: { providerId, practice: { organization: { tenantId } } },
+      where: tenantId ? { providerId, practice: { organization: { tenantId } } } : { providerId },
       include: { practice: { select: { id: true, name: true, organizationId: true } } }
     }),
     prisma.providerFacility.findMany({
-      where: { providerId, facility: { organization: { tenantId } } },
+      where: tenantId ? { providerId, facility: { organization: { tenantId } } } : { providerId },
       include: { facility: { select: { id: true, name: true, organizationId: true } } }
     }),
     getHistorySummary(tenantId, providerId),
@@ -73,7 +86,7 @@ export async function getUnifiedCredentialingProfile(
     getProfileReview(tenantId, providerId, audience)
   ]);
 
-  if (!provider || !tenantLink) {
+  if (!provider || (tenantId && !tenantLink)) {
     const err: any = new Error('Provider not found in tenant');
     err.status = 404;
     throw err;
@@ -134,8 +147,8 @@ export async function getUnifiedCredentialingProfile(
     },
     ownership: {
       tenantId,
-      linkedAt: tenantLink.createdAt,
-      linkUpdatedAt: tenantLink.updatedAt
+      linkedAt: tenantLink?.createdAt ?? null,
+      linkUpdatedAt: tenantLink?.updatedAt ?? null
     },
     relationships: {
       organizations: orgs.map((o) => o.organization),
@@ -166,7 +179,7 @@ export async function getUnifiedCredentialingProfile(
 }
 
 /** Lightweight consistency checks — explain only; never auto-merge/delete. */
-export async function runProfileConsistencyChecks(tenantId: string, providerId: string) {
+export async function runProfileConsistencyChecks(tenantId: string | null, providerId: string) {
   await assertProviderInTenant(tenantId, providerId);
   const findings: Array<{
     code: string;
@@ -236,13 +249,15 @@ export async function runProfileConsistencyChecks(tenantId: string, providerId: 
 
   // Cross-tenant facility on hospital affiliation
   const affiliations = await prisma.providerHospitalAffiliation.findMany({
-    where: { tenantId, providerId, facilityId: { not: null } },
+    where: { ...(tenantId ? { tenantId } : {}), providerId, facilityId: { not: null } },
     select: { id: true, facilityId: true }
   });
   for (const a of affiliations) {
     if (!a.facilityId) continue;
     const fac = await prisma.facility.findFirst({
-      where: { id: a.facilityId, organization: { tenantId } },
+      where: tenantId
+        ? { id: a.facilityId, organization: { tenantId } }
+        : { id: a.facilityId },
       select: { id: true }
     });
     if (!fac) {

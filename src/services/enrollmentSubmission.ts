@@ -102,13 +102,13 @@ function requireChannelExplanation(channel: string, explanation?: string | null)
   }
 }
 
-async function loadEnrollment(tenantId: string, enrollmentId: string) {
+async function loadEnrollment(tenantId: string | null, enrollmentId: string) {
   const enrollment = await prisma.enrollmentApplication.findFirst({
-    where: { id: enrollmentId, tenantId },
+    where: { id: enrollmentId, ...(tenantId ? { tenantId } : {}) },
     include: { payerPlan: { include: { payer: true } } }
   });
   if (!enrollment) deny('Enrollment not found', 404);
-  if (enrollment.providerId) await assertProviderInTenant(tenantId, enrollment.providerId);
+  if (tenantId && enrollment.providerId) await assertProviderInTenant(tenantId, enrollment.providerId);
   return enrollment;
 }
 
@@ -196,10 +196,10 @@ async function invalidateStalePreparedAttempt(draft: {
   });
 }
 
-export async function listSubmissions(tenantId: string, enrollmentId: string) {
+export async function listSubmissions(tenantId: string | null, enrollmentId: string) {
   await loadEnrollment(tenantId, enrollmentId);
   return prisma.enrollmentSubmission.findMany({
-    where: { tenantId, enrollmentId },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
     orderBy: { attemptNumber: 'desc' },
     include: {
       packet: { select: { id: true, version: true, status: true } },
@@ -533,10 +533,10 @@ export async function confirmSubmission(input: {
   };
 }
 
-export async function listCommunications(tenantId: string, enrollmentId: string) {
+export async function listCommunications(tenantId: string | null, enrollmentId: string) {
   await loadEnrollment(tenantId, enrollmentId);
   return prisma.enrollmentCommunication.findMany({
-    where: { tenantId, enrollmentId },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
     orderBy: { occurredAt: 'desc' },
     include: {
       createdBy: { select: { id: true, name: true, email: true } },
@@ -704,10 +704,10 @@ export async function createTypedFollowUp(input: {
   return task;
 }
 
-export async function listFollowUps(tenantId: string, enrollmentId: string) {
+export async function listFollowUps(tenantId: string | null, enrollmentId: string) {
   await loadEnrollment(tenantId, enrollmentId);
   return prisma.task.findMany({
-    where: { tenantId, enrollmentId, source: ENROLLMENT_FOLLOWUP_SOURCE },
+    where: { ...(tenantId ? { tenantId } : {}), enrollmentId, source: ENROLLMENT_FOLLOWUP_SOURCE },
     orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }],
     include: {
       assignedTo: { select: { id: true, name: true, email: true } },
@@ -865,7 +865,7 @@ export function sanitizeCommunicationForAudience(row: any, audience: 'gpa' | 'cl
   return out;
 }
 
-export async function getEnrollmentTimeline(tenantId: string, enrollmentId: string) {
+export async function getEnrollmentTimeline(tenantId: string | null, enrollmentId: string) {
   await loadEnrollment(tenantId, enrollmentId);
   const [history, activities, submissions, communications, followUps] = await Promise.all([
     prisma.statusHistory.findMany({
@@ -879,15 +879,15 @@ export async function getEnrollmentTimeline(tenantId: string, enrollmentId: stri
       take: 100
     }),
     prisma.enrollmentSubmission.findMany({
-      where: { tenantId, enrollmentId },
+      where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
       orderBy: { createdAt: 'asc' }
     }),
     prisma.enrollmentCommunication.findMany({
-      where: { tenantId, enrollmentId },
+      where: { ...(tenantId ? { tenantId } : {}), enrollmentId },
       orderBy: { occurredAt: 'asc' }
     }),
     prisma.task.findMany({
-      where: { tenantId, enrollmentId, source: ENROLLMENT_FOLLOWUP_SOURCE },
+      where: { ...(tenantId ? { tenantId } : {}), enrollmentId, source: ENROLLMENT_FOLLOWUP_SOURCE },
       orderBy: { createdAt: 'asc' }
     })
   ]);

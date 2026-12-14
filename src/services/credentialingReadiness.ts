@@ -93,7 +93,7 @@ function deriveOverall(dimensions: ReadinessDimension[]): ReadinessOverall {
   return 'ACTION_REQUIRED';
 }
 
-async function collectHistoryIssues(tenantId: string, providerId: string): Promise<{
+async function collectHistoryIssues(tenantId: string | null, providerId: string): Promise<{
   issues: ReadinessIssue[];
   rejected: number;
   pending: number;
@@ -123,7 +123,7 @@ async function collectHistoryIssues(tenantId: string, providerId: string): Promi
   }
   const docs = docIds.size
     ? await prisma.document.findMany({
-        where: { id: { in: [...docIds] }, tenantId },
+        where: { id: { in: [...docIds] }, ...(tenantId ? { tenantId } : {}) },
         select: { id: true, securityStatus: true, storageKey: true }
       })
     : [];
@@ -214,7 +214,7 @@ async function collectHistoryIssues(tenantId: string, providerId: string): Promi
  * Server-side readiness assessment. Never trust client-supplied overall/dimension statuses.
  */
 export async function assessProviderReadiness(
-  tenantId: string,
+  tenantId: string | null,
   providerId: string,
   audience: ReadinessAudience = 'gpa'
 ) {
@@ -242,7 +242,7 @@ export async function assessProviderReadiness(
     collectHistoryIssues(tenantId, providerId),
     listProviderLicenses(tenantId, providerId, audience === 'provider' ? 'provider' : audience === 'client' ? 'client' : 'gpa'),
     prisma.providerProfileReview.findFirst({
-      where: { tenantId, providerId },
+      where: { ...(tenantId ? { tenantId } : {}), providerId },
       orderBy: { updatedAt: 'desc' }
     })
   ]);
@@ -596,7 +596,7 @@ export async function assessProviderReadiness(
 }
 
 export async function listTenantReadiness(
-  tenantId: string,
+  tenantId: string | null,
   filters: {
     providerId?: string;
     overall?: string;
@@ -611,7 +611,7 @@ export async function listTenantReadiness(
 ) {
   const links = await prisma.tenantProvider.findMany({
     where: {
-      tenantId,
+      ...(tenantId ? { tenantId } : {}),
       ...(filters.providerId ? { providerId: filters.providerId } : {})
     },
     select: { providerId: true },

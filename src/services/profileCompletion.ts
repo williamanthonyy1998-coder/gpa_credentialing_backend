@@ -13,7 +13,6 @@ const ORG_FIELDS: FieldSpec[] = [
 
 const PRACTICE_FIELDS: FieldSpec[] = [
   { key: 'name', label: 'Practice name', required: true },
-  { key: 'organizationId', label: 'Organization', required: true },
   { key: 'npi', label: 'NPI', required: true },
   { key: 'taxId', label: 'Tax ID', required: true },
   { key: 'taxonomyCode', label: 'Taxonomy', required: true },
@@ -28,14 +27,13 @@ const PRACTICE_FIELDS: FieldSpec[] = [
 
 const FACILITY_FIELDS: FieldSpec[] = [
   { key: 'name', label: 'Facility name', required: true },
+  { key: 'practiceId', label: 'Practice', required: true },
   { key: 'npi', label: 'NPI', required: true },
   { key: 'contactName', label: 'Contact name', required: true },
   { key: 'phone', label: 'Phone', required: true },
   { key: 'email', label: 'Email', required: true },
   { key: 'address', label: 'Address', required: true },
-  { key: 'schedule', label: 'Weekly schedule', required: true },
-  { key: 'organizationId', label: 'Organization' },
-  { key: 'practiceId', label: 'Practice' }
+  { key: 'schedule', label: 'Weekly schedule', required: true }
 ];
 
 const PROVIDER_FIELDS: FieldSpec[] = [

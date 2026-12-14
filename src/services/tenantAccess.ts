@@ -111,6 +111,14 @@ export async function resolveTenantAuthContext(input: {
       // Do not reveal whether the tenant exists.
       denyAccess('Access denied');
     }
+  } else if (platformAccess) {
+    // Elevated platform ADMIN without X-Tenant-Id → authorized global scope.
+    // Do not auto-bind a membership tenant; that would silently reintroduce
+    // client-scoped dashboards/lists for ADMIN.
+    tenantId = null;
+    membershipId = null;
+    tenantRole = null;
+    membershipStatus = null;
   } else if (activeMemberships.length === 1) {
     const only = activeMemberships[0];
     tenantId = only.tenantId;
@@ -145,6 +153,60 @@ export function requireTenantContext(ctx: TenantAuthContext | undefined | null):
   if (!ctx.tenantId) denyAccess('Tenant context required');
 }
 
+/**
+ * Platform ADMIN elevated mode without a selected tenant = authorized global scope.
+ * Non-admin users never receive this path; tenant isolation remains mandatory for them.
+ */
+export function hasGlobalPlatformScope(ctx: TenantAuthContext | undefined | null): boolean {
+  return Boolean(ctx && isPlatformAdmin(ctx.platformRole) && ctx.platformAccess);
+}
+
+/** Explicit access mode for authorized handlers (never derived from client headers alone). */
+export type AccessMode = 'GLOBAL_ADMIN' | 'TENANT';
+
+/**
+ * GLOBAL_ADMIN = platform ADMIN + X-Platform-Access and no selected tenant.
+ * TENANT = validated membership / elevated ADMIN with an explicit X-Tenant-Id.
+ */
+export function resolveAccessMode(ctx: TenantAuthContext | undefined | null): AccessMode {
+  if (hasGlobalPlatformScope(ctx) && !ctx!.tenantId) return 'GLOBAL_ADMIN';
+  return 'TENANT';
+}
+
+export function isGlobalAdminAccess(ctx: TenantAuthContext | undefined | null): boolean {
+  return resolveAccessMode(ctx) === 'GLOBAL_ADMIN';
+}
+
+/**
+ * Require an active tenant, or allow platform ADMIN elevated global scope (tenantId may be null).
+ * Does not weaken isolation for non-admin roles.
+ */
+export function requireTenantContextOrPlatformScope(
+  ctx: TenantAuthContext | undefined | null
+): asserts ctx is TenantAuthContext {
+  if (!ctx) denyAccess('Authentication required', 401);
+  if (hasGlobalPlatformScope(ctx)) return;
+  requireTenantContext(ctx);
+}
+
+/**
+ * Prisma where fragment for tenant isolation.
+ * GLOBAL_ADMIN → {} (no tenant filter); TENANT → { [field]: tenantId }.
+ */
+export function tenantScopeFilter(
+  ctx: TenantAuthContext | undefined | null,
+  field: string = 'tenantId'
+): Record<string, unknown> {
+  requireTenantContextOrPlatformScope(ctx);
+  if (isGlobalAdminAccess(ctx)) return {};
+  return { [field]: ctx!.tenantId };
+}
+
+/** Omit tenantId from a Prisma where/data filter when global admin has no selected tenant. */
+export function tenantIdScope(tenantId: string | null | undefined): { tenantId: string } | Record<string, never> {
+  return tenantId ? { tenantId } : {};
+}
+
 export function requirePlatformAccess(ctx: TenantAuthContext | undefined | null) {
   if (!ctx) denyAccess('Authentication required', 401);
   if (!isPlatformAdmin(ctx.platformRole) || !ctx.platformAccess) {
@@ -176,6 +238,26 @@ export function providerInTenantWhere(tenantId: string) {
   return { tenantLinks: { some: { tenantId } } };
 }
 
+/** Practice visible in tenant via Practice.tenantId or legacy Organization.tenantId. */
+export function practiceInTenantWhere(tenantId: string) {
+  return {
+    OR: [
+      { tenantId },
+      { organization: { is: { tenantId } } }
+    ]
+  };
+}
+
+/** Facility visible via practice ownership or legacy organization link. */
+export function facilityInTenantWhere(tenantId: string) {
+  return {
+    OR: [
+      { organization: { is: { tenantId } } },
+      { practice: { is: practiceInTenantWhere(tenantId) } }
+    ]
+  };
+}
+
 export async function assertOrganizationInTenant(tenantId: string, organizationId: string | null | undefined) {
   if (!organizationId) denyNotFound();
   const org = await prisma.organization.findFirst({
@@ -185,8 +267,13 @@ export async function assertOrganizationInTenant(tenantId: string, organizationI
   if (!org) denyNotFound();
 }
 
-export async function assertProviderInTenant(tenantId: string, providerId: string | null | undefined) {
+export async function assertProviderInTenant(tenantId: string | null, providerId: string | null | undefined) {
   if (!providerId) denyNotFound();
+  if (!tenantId) {
+    const provider = await prisma.provider.findUnique({ where: { id: providerId }, select: { id: true } });
+    if (!provider) denyNotFound();
+    return;
+  }
   const link = await prisma.tenantProvider.findFirst({
     where: { tenantId, providerId },
     select: { id: true }
@@ -215,19 +302,32 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
     case 'practices': {
       const row = await prisma.practice.findUnique({
         where: { id },
-        select: { organization: { select: { tenantId: true } } }
+        select: {
+          tenantId: true,
+          organization: { select: { tenantId: true } }
+        }
       });
-      return row?.organization?.tenantId || null;
+      return row?.tenantId || row?.organization?.tenantId || null;
     }
     case 'facilities': {
       const row = await prisma.facility.findUnique({
         where: { id },
         select: {
           organization: { select: { tenantId: true } },
-          practice: { select: { organization: { select: { tenantId: true } } } }
+          practice: {
+            select: {
+              tenantId: true,
+              organization: { select: { tenantId: true } }
+            }
+          }
         }
       });
-      return row?.organization?.tenantId || row?.practice?.organization?.tenantId || null;
+      return (
+        row?.organization?.tenantId
+        || row?.practice?.tenantId
+        || row?.practice?.organization?.tenantId
+        || null
+      );
     }
     case 'providers': {
       const row = await prisma.tenantProvider.findFirst({
@@ -263,11 +363,11 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
         select: {
           tenantId: true,
           organization: { select: { tenantId: true } },
-          practice: { select: { organization: { select: { tenantId: true } } } },
+          practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } },
           facility: {
             select: {
               organization: { select: { tenantId: true } },
-              practice: { select: { organization: { select: { tenantId: true } } } }
+              practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } }
             }
           },
           provider: { select: { tenantLinks: { select: { tenantId: true }, take: 1 } } },
@@ -278,8 +378,10 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
       return (
         row?.tenantId
         || row?.organization?.tenantId
+        || row?.practice?.tenantId
         || row?.practice?.organization?.tenantId
         || row?.facility?.organization?.tenantId
+        || row?.facility?.practice?.tenantId
         || row?.facility?.practice?.organization?.tenantId
         || row?.provider?.tenantLinks?.[0]?.tenantId
         || row?.enrollment?.tenantId
@@ -292,12 +394,13 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
         where: { id },
         select: {
           tenantId: true,
-          practice: { select: { organization: { select: { tenantId: true } } } },
+          practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } },
           provider: { select: { tenantLinks: { select: { tenantId: true }, take: 1 } } }
         }
       });
       return (
         row?.tenantId
+        || row?.practice?.tenantId
         || row?.practice?.organization?.tenantId
         || row?.provider?.tenantLinks?.[0]?.tenantId
         || null
@@ -309,11 +412,11 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
         select: {
           tenantId: true,
           organization: { select: { tenantId: true } },
-          practice: { select: { organization: { select: { tenantId: true } } } },
+          practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } },
           facility: {
             select: {
               organization: { select: { tenantId: true } },
-              practice: { select: { organization: { select: { tenantId: true } } } }
+              practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } }
             }
           },
           provider: { select: { tenantLinks: { select: { tenantId: true }, take: 1 } } }
@@ -322,8 +425,10 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
       return (
         row?.tenantId
         || row?.organization?.tenantId
+        || row?.practice?.tenantId
         || row?.practice?.organization?.tenantId
         || row?.facility?.organization?.tenantId
+        || row?.facility?.practice?.tenantId
         || row?.facility?.practice?.organization?.tenantId
         || row?.provider?.tenantLinks?.[0]?.tenantId
         || null
@@ -335,11 +440,11 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
         select: {
           tenantId: true,
           organization: { select: { tenantId: true } },
-          practice: { select: { organization: { select: { tenantId: true } } } },
+          practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } },
           facility: {
             select: {
               organization: { select: { tenantId: true } },
-              practice: { select: { organization: { select: { tenantId: true } } } }
+              practice: { select: { tenantId: true, organization: { select: { tenantId: true } } } }
             }
           },
           provider: { select: { tenantLinks: { select: { tenantId: true }, take: 1 } } },
@@ -350,8 +455,10 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
       return (
         row?.tenantId
         || row?.organization?.tenantId
+        || row?.practice?.tenantId
         || row?.practice?.organization?.tenantId
         || row?.facility?.organization?.tenantId
+        || row?.facility?.practice?.tenantId
         || row?.facility?.practice?.organization?.tenantId
         || row?.provider?.tenantLinks?.[0]?.tenantId
         || row?.enrollment?.tenantId
@@ -374,7 +481,42 @@ export async function resolveRecordTenantId(resource: string, id: string): Promi
   }
 }
 
+async function recordExists(resource: string, id: string): Promise<boolean> {
+  switch (resource) {
+    case 'organizations':
+      return Boolean(await prisma.organization.findUnique({ where: { id }, select: { id: true } }));
+    case 'practices':
+      return Boolean(await prisma.practice.findUnique({ where: { id }, select: { id: true } }));
+    case 'facilities':
+      return Boolean(await prisma.facility.findUnique({ where: { id }, select: { id: true } }));
+    case 'providers':
+      return Boolean(await prisma.provider.findUnique({ where: { id }, select: { id: true } }));
+    case 'providerOrganizations':
+      return Boolean(await prisma.providerOrganization.findUnique({ where: { id }, select: { id: true } }));
+    case 'licenses':
+      return Boolean(await prisma.license.findUnique({ where: { id }, select: { id: true } }));
+    case 'documents':
+      return Boolean(await prisma.document.findUnique({ where: { id }, select: { id: true } }));
+    case 'cases':
+      return Boolean(await prisma.credentialingCase.findUnique({ where: { id }, select: { id: true } }));
+    case 'enrollments':
+      return Boolean(await prisma.enrollmentApplication.findUnique({ where: { id }, select: { id: true } }));
+    case 'tasks':
+      return Boolean(await prisma.task.findUnique({ where: { id }, select: { id: true } }));
+    case 'intake':
+      return Boolean(await prisma.intakeRequest.findUnique({ where: { id }, select: { id: true } }));
+    default:
+      return false;
+  }
+}
+
 export async function assertRecordInTenant(ctx: TenantAuthContext, resource: string, id: string) {
+  // Platform ADMIN global scope may read/manage any record; still 404 when missing.
+  if (hasGlobalPlatformScope(ctx) && !ctx.tenantId) {
+    const exists = await recordExists(resource, id);
+    if (!exists) denyNotFound();
+    return;
+  }
   requireTenantContext(ctx);
   // Licenses: prefer License.tenantId; always require an active TenantProvider link for ctx.tenantId
   // (do not use "first tenant link" which enables cross-tenant IDOR for shared providers).
@@ -402,14 +544,9 @@ export function listWhereForResource(resource: string, tenantId: string): Record
     case 'organizations':
       return { tenantId };
     case 'practices':
-      return { organization: { is: { tenantId } } };
+      return practiceInTenantWhere(tenantId);
     case 'facilities':
-      return {
-        OR: [
-          { organization: { is: { tenantId } } },
-          { practice: { is: { organization: { is: { tenantId } } } } }
-        ]
-      };
+      return facilityInTenantWhere(tenantId);
     case 'providers':
       return providerInTenantWhere(tenantId);
     case 'providerOrganizations':
@@ -428,8 +565,8 @@ export function listWhereForResource(resource: string, tenantId: string): Record
         OR: [
           { tenantId },
           { organization: { is: { tenantId } } },
-          { practice: { is: { organization: { is: { tenantId } } } } },
-          { facility: { is: { OR: [{ organization: { is: { tenantId } } }, { practice: { is: { organization: { is: { tenantId } } } } }] } } },
+          { practice: { is: practiceInTenantWhere(tenantId) } },
+          { facility: { is: facilityInTenantWhere(tenantId) } },
           { provider: { is: providerInTenantWhere(tenantId) } },
           { enrollment: { is: { tenantId } } },
           { intakeRequest: { is: { tenantId } } }
@@ -439,7 +576,7 @@ export function listWhereForResource(resource: string, tenantId: string): Record
       return {
         OR: [
           { tenantId },
-          { practice: { is: { organization: { is: { tenantId } } } } },
+          { practice: { is: practiceInTenantWhere(tenantId) } },
           { provider: { is: providerInTenantWhere(tenantId) } }
         ]
       };
@@ -448,8 +585,8 @@ export function listWhereForResource(resource: string, tenantId: string): Record
         OR: [
           { tenantId },
           { organization: { is: { tenantId } } },
-          { practice: { is: { organization: { is: { tenantId } } } } },
-          { facility: { is: { OR: [{ organization: { is: { tenantId } } }, { practice: { is: { organization: { is: { tenantId } } } } }] } } },
+          { practice: { is: practiceInTenantWhere(tenantId) } },
+          { facility: { is: facilityInTenantWhere(tenantId) } },
           { provider: { is: providerInTenantWhere(tenantId) } }
         ]
       };
@@ -458,8 +595,8 @@ export function listWhereForResource(resource: string, tenantId: string): Record
         OR: [
           { tenantId },
           { organization: { is: { tenantId } } },
-          { practice: { is: { organization: { is: { tenantId } } } } },
-          { facility: { is: { OR: [{ organization: { is: { tenantId } } }, { practice: { is: { organization: { is: { tenantId } } } } }] } } },
+          { practice: { is: practiceInTenantWhere(tenantId) } },
+          { facility: { is: facilityInTenantWhere(tenantId) } },
           { provider: { is: providerInTenantWhere(tenantId) } },
           { enrollment: { is: { tenantId } } },
           { credentialingCase: { is: { tenantId } } }
@@ -492,8 +629,8 @@ export async function assertRelatedRecordsSameTenant(tenantId: string, refs: {
   if (refs.organizationId) await assertOrganizationInTenant(tenantId, refs.organizationId);
   if (refs.practiceId) {
     const practice = await prisma.practice.findFirst({
-      where: { id: refs.practiceId, organization: { is: { tenantId } } },
-      select: { id: true, organizationId: true }
+      where: { id: refs.practiceId, ...practiceInTenantWhere(tenantId) },
+      select: { id: true, organizationId: true, tenantId: true }
     });
     if (!practice) denyNotFound();
   }
@@ -501,10 +638,7 @@ export async function assertRelatedRecordsSameTenant(tenantId: string, refs: {
     const facility = await prisma.facility.findFirst({
       where: {
         id: refs.facilityId,
-        OR: [
-          { organization: { is: { tenantId } } },
-          { practice: { is: { organization: { is: { tenantId } } } } }
-        ]
+        ...facilityInTenantWhere(tenantId)
       },
       select: { id: true }
     });
