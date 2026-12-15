@@ -92,6 +92,12 @@ function refNo() {
   return `INT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }
 
+/** Sent / invited / in-progress intakes with no activity for this many days need a reminder. */
+const INTAKE_REMINDER_STALE_DAYS = Math.max(
+  1,
+  Number(process.env.INTAKE_REMINDER_STALE_DAYS || 7) || 7
+);
+
 router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     requireTenantContextOrPlatformScope(req.tenantContext);
@@ -102,16 +108,51 @@ router.get('/summary', async (req: AuthRequest, res: Response, next: NextFunctio
     if (tenantWhere) andBase.push(tenantWhere);
     if (orgScope) andBase.push(orgScope);
     const tenantScope: any = andBase.length ? { AND: andBase } : {};
-    const [total, draft, sent, submitted, underReview, converted, pending] = await Promise.all([
+    const reminderCutoff = new Date();
+    reminderCutoff.setDate(reminderCutoff.getDate() - INTAKE_REMINDER_STALE_DAYS);
+    const reminderStatuses = ['SENT', 'INVITED', 'IN_PROGRESS'] as const;
+    const [
+      total, draft, sent, inProgress, completed, converted, pending,
+      submitted, underReview, needsReminder
+    ] = await Promise.all([
       prisma.intakeRequest.count({ where: tenantScope }),
       prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'DRAFT' }] } }),
-      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'SENT' }] } }),
+      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: { in: ['SENT', 'INVITED'] } }] } }),
+      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'IN_PROGRESS' }] } }),
+      // APPROVED = client work complete, ready to convert into Directory.
+      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'APPROVED' }] } }),
+      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'CONVERTED' }] } }),
+      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: { in: ['SENT', 'INVITED', 'IN_PROGRESS', 'SUBMITTED', 'UNDER_REVIEW'] } }] } }),
       prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'SUBMITTED' }] } }),
       prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'UNDER_REVIEW' }] } }),
-      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: 'CONVERTED' }] } }),
-      prisma.intakeRequest.count({ where: { AND: [tenantScope, { status: { in: ['SENT', 'IN_PROGRESS', 'SUBMITTED', 'UNDER_REVIEW'] } }] } })
+      prisma.intakeRequest.count({
+        where: {
+          AND: [
+            tenantScope,
+            { status: { in: [...reminderStatuses] } },
+            {
+              OR: [
+                { sentAt: { lte: reminderCutoff } },
+                { AND: [{ sentAt: null }, { updatedAt: { lte: reminderCutoff } }] }
+              ]
+            }
+          ]
+        }
+      })
     ]);
-    res.json({ total, draft, sent, submitted, underReview, converted, pending });
+    res.json({
+      total,
+      draft,
+      sent,
+      inProgress,
+      completed,
+      converted,
+      needsReminder,
+      pending,
+      submitted,
+      underReview,
+      reminderStaleDays: INTAKE_REMINDER_STALE_DAYS
+    });
   } catch (e) { next(e); }
 });
 
@@ -122,13 +163,28 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     const orgScope = intakeOrgScope(orgIds);
     const q = String(req.query.q || '').trim();
     const status = String(req.query.status || '').trim();
+    const reminder = String(req.query.reminder || '').trim() === '1';
     const page = Math.max(1, Number(req.query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
     const tenantWhere = intakeTenantWhere(req.tenantContext!.tenantId);
     const and: any[] = [];
     if (tenantWhere) and.push(tenantWhere);
     if (orgScope) and.push(orgScope);
-    if (status) and.push({ status });
+    if (reminder) {
+      const reminderCutoff = new Date();
+      reminderCutoff.setDate(reminderCutoff.getDate() - INTAKE_REMINDER_STALE_DAYS);
+      and.push({
+        status: { in: ['SENT', 'INVITED', 'IN_PROGRESS'] },
+        OR: [
+          { sentAt: { lte: reminderCutoff } },
+          { AND: [{ sentAt: null }, { updatedAt: { lte: reminderCutoff } }] }
+        ]
+      });
+    } else if (status) {
+      if (status === 'SENT') and.push({ status: { in: ['SENT', 'INVITED'] } });
+      else if (status === 'COMPLETED') and.push({ status: 'APPROVED' });
+      else and.push({ status });
+    }
     if (q) {
       and.push({
         OR: [

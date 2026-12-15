@@ -188,7 +188,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     const orgIds = await getOrgRestrictionIds(req.user!.id, req.user!.role, req.tenantContext);
     const where = buildWhere(req.query, req.user!.email, tenantId, orgIds);
     const page = Math.max(1, Number(req.query.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || Number(req.query.limit) || 25));
+    const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize) || Number(req.query.limit) || 25));
     const [total, rows] = await Promise.all([
       prisma.enrollmentApplication.count({ where }),
       prisma.enrollmentApplication.findMany({
