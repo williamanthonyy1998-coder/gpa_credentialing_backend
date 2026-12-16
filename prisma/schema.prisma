@@ -629,6 +629,7 @@ model Provider {
   secondarySpecialtyId String?
   secondarySpecialtyRef Specialty? @relation("ProviderSecondarySpecialty", fields: [secondarySpecialtyId], references: [id], onDelete: SetNull)
   taxonomyCode       String?
+  secondaryTaxonomyCode String?
   professionalType   String?
   supervisorName     String?
   status             RecordStatus @default(PENDING)
